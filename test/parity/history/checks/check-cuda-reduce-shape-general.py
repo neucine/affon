@@ -102,7 +102,7 @@ def main():
     env = {**os.environ, 'AFFON_REDUCE_CASES': str(payload),
            'AFFON_REDUCE_OUTPUT': str(output / 'outputs.json')}
     process = subprocess.run([str(args.binary.resolve()),
-                              str(ROOT / 'test/parity/workers/cuda-reduce-shape-general.ts')],
+                              str(ROOT / 'test/parity/history/checks/cuda-reduce-shape-general.ts')],
                              cwd=ROOT, env=env, capture_output=True, text=True, timeout=900)
     (output / 'stderr.txt').write_text(process.stderr)
     if process.returncode:

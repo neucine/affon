@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("evaluate_cell_baseline", ROOT / "tools/evaluate-cell-baseline.py")
 evaluator = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(evaluator)

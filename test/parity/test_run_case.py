@@ -31,7 +31,7 @@ class RunCaseTest(unittest.TestCase):
             path.write_text(json.dumps([{'id': 'metal/f32/add/small_dense'}]))
             with self.assertRaisesRegex(ValueError, 'one JSON object'):
                 runner.selected_cases(SimpleNamespace(case=path, catalog=None, cell=[]), probes)
-            catalog = ROOT / 'test/parity/catalogs/metal-regression-smoke.json'
+            catalog = ROOT / 'test/parity/cases/catalogs/metal-regression-smoke.json'
             with self.assertRaisesRegex(ValueError, 'absent from input'):
                 runner.selected_cases(SimpleNamespace(case=None, catalog=catalog, cell=['metal/f32/nope/small']), probes)
 

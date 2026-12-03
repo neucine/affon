@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rerun a declared cell batch with numerical probes and matched peer timings."""
+"""Check parity for one case or a case list and record peer timings."""
 import argparse
 import hashlib
 import importlib.util
@@ -205,9 +205,10 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--catalog", type=Path, help="existing list of cases")
-    source.add_argument("--case", type=Path, help="one hand-written JSON case")
+    parser.add_argument("input", nargs="?", type=Path, help="one case or a list of cases")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--catalog", type=Path, help="older spelling for a case list")
+    source.add_argument("--case", type=Path, help="older spelling for one case")
     parser.add_argument("--cell", action="append", default=[],
                         help="run only this exact catalog cell; repeat for a small selection")
     parser.add_argument("--binary", type=Path, default=ROOT / "build/affon")
@@ -218,6 +219,14 @@ def main():
     parser.add_argument("--baseline", type=Path, help="previous case result or batch directory")
     parser.add_argument("--timing-factor", type=float, default=1.5)
     args = parser.parse_args()
+    if bool(args.input) == bool(args.case or args.catalog):
+        parser.error("provide one input file or use --case/--catalog")
+    if args.input:
+        contents = json.loads(args.input.read_text())
+        if isinstance(contents, dict) and isinstance(contents.get('cases'), list):
+            args.catalog = args.input
+        else:
+            args.case = args.input
     if args.case and args.cell:
         parser.error("--cell is only used with --catalog")
     if args.timing_factor <= 1:

@@ -709,7 +709,7 @@ class BatchFacilityTest(unittest.TestCase):
                             self.assertGreater(len(report["peer_samples_ms"]), 0)
 
     def test_report_counts_all_cells_and_shows_failed_timing(self):
-        report = load("report.py")
+        report = load("history/report.py")
         manifest = {"target": "GPU/Linux/x86_64", "catalog_sha256": "a" * 64,
                     "binary_sha256": "b" * 64, "iterations": 2, "samples": 3,
                     "rounds": 2, "cells": [

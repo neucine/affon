@@ -10,7 +10,7 @@ The CPU example uses Affon's internal CPU isolation build. Build it with `script
 
 ```sh
 python3 test/parity/run.py \
-  --case test/parity/cases/cpu-add-small.json \
+  test/parity/cases/cpu-add-small.json \
   --binary build/affon-cpu \
   --output-dir .tmp/parity-add-small-NEW-RUN
 ```
@@ -21,17 +21,17 @@ To compare with an earlier run on the same target, add `--baseline PATH/TO/EARLI
 
 ## Run an existing case list
 
-The JSON files in `catalogs/` are retained case lists from earlier parity work. They remain runnable without regenerating them:
+The `cases/` folder holds two small hand-written examples and 140 retained case lists in `cases/catalogs/`. The lists cover earlier parity work; they are snapshots, not separate timing definitions. They remain runnable without regenerating them:
 
 ```sh
 python3 test/parity/run.py \
-  --catalog test/parity/catalogs/metal-regression-smoke.json \
+  test/parity/cases/catalogs/metal-regression-smoke.json \
   --cell metal/f32/add/small_dense \
   --binary build/affon \
   --output-dir .tmp/parity-add-smoke-NEW-RUN
 ```
 
-Omit `--cell` to run the full list. Each selected case writes the same `result.json` as `--case`, under a directory named by its case ID. A small `index.json` lists the results and pass status. Use a prior batch directory with `--baseline` to compare matching case paths. The case list is a snapshot, not a second source to edit when adding a new case. Historical catalogs and reports remain available through the [artifact index](../benchmark/results/PARITY-INDEX.md).
+Omit `--cell` to run the full list. Each selected case writes the same `result.json` as a single case, under a directory named by its case ID. A small `index.json` lists the results and pass status. Use a prior batch directory with `--baseline` to compare matching case paths. The case list is a snapshot, not a second source to edit when adding a new case. Historical catalogs and reports remain available through the [artifact index](history/benchmark/results/PARITY-INDEX.md).
 
 Checks that inspect retained batches live in [`history/`](history/README.md). They are separate from the active tests, so a fresh checkout can run the command below without downloading old evidence.
 
@@ -45,4 +45,4 @@ python3 -m unittest discover -s test/parity -p 'test_*.py'
 
 ## Older benchmark material
 
-The former `test/benchmark` tree and standalone reference checks are under [`history/benchmark/`](history/benchmark/README.md). It holds earlier coverage inputs, model profiling scripts, and links to retained evidence. `test/benchmark` is a compatibility link for old commands and report paths; new operator and Program parity runs use this directory and `run.py`.
+The former `test/benchmark` tree and standalone reference checks are under [`history/benchmark/`](history/benchmark/README.md). It holds earlier coverage inputs, model profiling scripts, and links to retained evidence. `test/benchmark` and `test/parity/catalogs` are compatibility links for old commands and report paths; new operator and Program parity runs use this directory and `run.py`.

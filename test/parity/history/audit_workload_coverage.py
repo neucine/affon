@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 
-path = Path(__file__).resolve().parents[2] / "tools/workload-coverage.py"
+path = Path(__file__).resolve().parents[3] / "tools/workload-coverage.py"
 spec = importlib.util.spec_from_file_location("workload_coverage", path)
 coverage = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(coverage)

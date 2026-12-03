@@ -130,7 +130,7 @@ def main():
     inputs = cases(args.seed, args.include_nan);payload = output / 'inputs.json';payload.write_text(json.dumps(inputs) + '\n')
     env = {**os.environ, 'AFFON_TOPK_GENERAL_CASES': str(payload),
            'AFFON_TOPK_GENERAL_OUTPUT': str(output / 'outputs.json')}
-    process = subprocess.run([str(args.binary.resolve()), str(ROOT / 'test/parity/workers/cuda-topk-general.ts')],
+    process = subprocess.run([str(args.binary.resolve()), str(ROOT / 'test/parity/history/checks/cuda-topk-general.ts')],
                              cwd=ROOT, env=env, capture_output=True, text=True, timeout=1200)
     (output / 'stderr.txt').write_text(process.stderr)
     if process.returncode: raise RuntimeError(f'Affon exited {process.returncode}; see {output / "stderr.txt"}')

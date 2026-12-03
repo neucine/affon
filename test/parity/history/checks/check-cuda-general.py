@@ -88,7 +88,7 @@ def main():
     payload = output / 'inputs.json'
     payload.write_text(json.dumps(inputs) + '\n')
     env = {**os.environ, 'AFFON_GENERAL_CASES': str(payload), 'AFFON_GENERAL_OUTPUT': str(output / 'outputs.json')}
-    process = subprocess.run([str(args.binary.resolve()), str(ROOT / 'test/parity/workers/cuda-general.ts')],
+    process = subprocess.run([str(args.binary.resolve()), str(ROOT / 'test/parity/history/checks/cuda-general.ts')],
                              cwd=ROOT, env=env, capture_output=True, text=True, timeout=600)
     (output / 'stderr.txt').write_text(process.stderr)
     if process.returncode:

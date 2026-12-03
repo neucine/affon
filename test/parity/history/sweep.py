@@ -209,7 +209,7 @@ def run(args):
             atomic_json(output / 'outcomes.json', outcomes)
         final = manifest(cases, probes, output, identity)
         atomic_json(output / 'manifest.json', final)
-        subprocess.run([sys.executable, str(ROOT / 'test/parity/report.py'), str(output / 'manifest.json'),
+        subprocess.run([sys.executable, str(ROOT / 'test/parity/history/report.py'), str(output / 'manifest.json'),
                         '--output', str(output / 'report.md')], check=True)
         state.update(requested_phase_finished=True,
                      all_checks_passed=all((r['probe_status'], r['operator_peer'], r['program_peer']) ==

@@ -6,8 +6,8 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('parity_regression', ROOT / 'test/parity/regression.py')
+ROOT = Path(__file__).resolve().parents[3]
+spec = importlib.util.spec_from_file_location('parity_regression', ROOT / 'test/parity/history/regression.py')
 regression = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(regression)
 
@@ -86,7 +86,7 @@ class RegressionTest(unittest.TestCase):
             previous.write_text(json.dumps(self.manifest([self.cell()])))
             current.write_text(json.dumps(self.manifest([self.cell(operator='incorrect')])))
             output = base / 'comparison'
-            result = subprocess.run([sys.executable, str(ROOT / 'test/parity/regression.py'),
+            result = subprocess.run([sys.executable, str(ROOT / 'test/parity/history/regression.py'),
                                      str(previous), str(current), '--output-dir', str(output)],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)

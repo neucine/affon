@@ -19,7 +19,7 @@ A case is one concrete thing to check. Its ID is stable, and its dimensions are 
 | `scope` | Operation, Program, or model piece. Current operation cases run both an operator check and a composed Program check. Dedicated Program and model piece cases need their own runners; this runner accepts operation cases only. | Yes for a dedicated Program or model case |
 | `piece` | Graph or model identity for a dedicated Program or model case. | Yes when scope is Program or model piece |
 
-The case ID uses `device/dtype/operation/regime[/variant]`. The `operation_family` is derived from the operation; it is not a separate combination axis. The JSON case definition supplies concrete shapes, index types, axes, and other operation arguments. A catalog is a retained list of cases from earlier work. Only declared cases are run; no implicit Cartesian product is claimed.
+The case ID uses `device/dtype/operation/regime[/variant]`. The `operation_family` is derived from the operation; it is not a separate combination axis. The JSON case definition supplies concrete shapes, index types, axes, and other operation arguments. A catalog under `cases/catalogs/` is a retained list of cases from earlier work. Only declared cases are run; no implicit Cartesian product is claimed.
 
 ## A run and its results
 

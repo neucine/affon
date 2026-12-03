@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 
-TOOLS = Path(__file__).resolve().parents[2] / "tools"
+TOOLS = Path(__file__).resolve().parents[3] / "tools"
 
 
 def module(name, filename):

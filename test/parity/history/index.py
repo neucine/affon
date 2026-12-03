@@ -11,7 +11,7 @@ RESULTS = ROOT / 'test/benchmark/results'
 
 def catalog_rows():
     rows = []
-    for path in sorted((PARITY / 'catalogs').glob('*.json')):
+    for path in sorted((PARITY / 'cases/catalogs').glob('*.json')):
         catalog = json.loads(path.read_text())
         rows.append((path, len(catalog.get('cases', []))))
     return rows

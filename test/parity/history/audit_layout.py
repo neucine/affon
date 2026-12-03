@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 PARITY = ROOT / 'test/parity'
 
 
@@ -15,7 +15,7 @@ class ParityLayoutTest(unittest.TestCase):
         spec.loader.exec_module(module)
         index = module.render()
         self.assertNotIn('Generator', index)
-        self.assertEqual(len(module.catalog_rows()), len(list((PARITY / 'catalogs').glob('*.json'))))
+        self.assertEqual(len(module.catalog_rows()), len(list((PARITY / 'cases/catalogs').glob('*.json'))))
         for batch, count, complete in module.batch_rows():
             self.assertIn(batch.name, index)
             self.assertLessEqual(complete, count)
