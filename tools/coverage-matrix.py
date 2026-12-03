@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPUTE = ROOT.parent / "compute-core"
+COMPUTE = ROOT.parent / "tensor"
 sys.path.insert(0, str(ROOT / 'test/parity'))
 from case import operation_family
 

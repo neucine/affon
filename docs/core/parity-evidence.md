@@ -140,7 +140,7 @@ CUDA: none.
 
 ## Kernel reuse and the remaining gap
 
-Both backends call the same accelerator kernels as the earlier Zig runtime. Metal reaches the Objective-C/Metal kernels through Compute Core's Metal backend. CUDA compiles the original CUDA kernel sources from `compute-core/src/backend/cuda/zig/` and calls them through the flat C adapter in `compute-core/src/backend/cuda/compat.c`.
+Both backends call the same accelerator kernels as the earlier Zig runtime. Metal reaches the Objective-C/Metal kernels through Compute Core's Metal backend. CUDA compiles the original CUDA kernel sources from `tensor/src/backend/cuda/zig/` and calls them through the flat C adapter in `tensor/src/backend/cuda/compat.c`.
 
 Reuse fixed the largest CUDA regressions. BF16 prefill matmul execution fell from 45.6 ms to 1.96 ms (23× faster) and the full CUDA geomean fell from 5.06× to 4.24×. Two integration costs still dominate the reported ratios:
 

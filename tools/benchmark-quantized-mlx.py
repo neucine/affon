@@ -84,7 +84,7 @@ def main():
         mx.clear_cache()
     report = dict(date=datetime.now(ZoneInfo('Pacific/Auckland')).isoformat(), hardware='Apple M4',
                   affon_base_commit=subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip(),
-                  compute_base_commit=subprocess.check_output(['git','-C',str(root.parent/'compute-core'),'rev-parse','HEAD'],text=True).strip(),
+                  compute_base_commit=subprocess.check_output(['git','-C',str(root.parent/'tensor'),'rev-parse','HEAD'],text=True).strip(),
                   source_state='uncommitted profiled native quantized_matmul and readback changes accompanying this report', build='Cyna release', os=platform.platform(), python=platform.python_version(), mlx=mx.__version__,
                   method=dict(warmup_ms=300, samples=5, iterations=30, resident_weights=True,
                               input_dtype='f32', parameter_dtype='bf16', output_dtype='f32',

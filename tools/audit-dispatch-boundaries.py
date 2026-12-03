@@ -29,7 +29,7 @@ def audit(manifest, binary, run_one):
         source_root, separator, source_relative = source_ref.partition("/")
         if not separator or source_root not in {"affon", "compute"}:
             raise ValueError(f"{identifier}: invalid source reference")
-        source_path = (ROOT if source_root == "affon" else ROOT.parent / "compute-core") / source_relative
+        source_path = (ROOT if source_root == "affon" else ROOT.parent / "tensor") / source_relative
         if not source_path.is_file() or not boundary.get("source_assertion") or boundary["source_assertion"] not in source_path.read_text():
             raise ValueError(f"{identifier}: dispatch source changed; review boundary policy")
         sides = []

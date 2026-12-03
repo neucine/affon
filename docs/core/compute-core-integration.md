@@ -1,7 +1,7 @@
 # Tensor package integration
 
 Affon imports the sibling `tensor` and Hao packages directly. The source
-checkout is located at `../compute-core` in Affon's release builds; the public
+checkout is located at `../tensor` in Affon's release builds; the public
 repository is `neucine/tensor`. Build the
 runtime from the repository root:
 

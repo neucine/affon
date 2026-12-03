@@ -167,7 +167,7 @@ The image remains available locally; amd64 has not been tested. Results and the
 image ID are recorded in `reports/cpu/container-smoke.json`.
 
 The image builds the current Affon checkout and its sibling `hao` and
-`compute-core` sources on Linux. The context generator copies only explicit
+`tensor` sources on Linux. The context generator copies only explicit
 source directories; it excludes model weights, build caches, and Git directories.
 Affon's Linux build explicitly links the Rust transpiler archive because ELF
 linking does not resolve that archive when nested inside `hao_runtime`.

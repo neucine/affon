@@ -33,10 +33,10 @@ git archive --format=tar --prefix='affon/' HEAD |
   tar -C verify-source -xf -
 git -C ../hao archive --format=tar --prefix='hao/' HEAD |
   tar -C verify-source -xf -
-git -C ../compute-core archive --format=tar --prefix='compute-core/' HEAD |
+git -C ../tensor archive --format=tar --prefix='tensor/' HEAD |
   tar -C verify-source -xf -
-cp -R verify-source/affon verify-source/hao verify-source/compute-core package-source/
-tar -C package-source -czf "dist/source/$archive" affon hao compute-core
+cp -R verify-source/affon verify-source/hao verify-source/tensor package-source/
+tar -C package-source -czf "dist/source/$archive" affon hao tensor
 buildkite-agent artifact upload 'dist/source/*'
 
 "$root/tools/release.sh" upload-r2

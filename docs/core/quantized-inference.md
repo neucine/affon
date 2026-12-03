@@ -113,7 +113,7 @@ apply this operation to every U32 checkpoint tensor.
 
 ## CPU behavior and numerical contract
 
-`compute-core/src/backend/cpu/quantized.cy` maps input buffers without copies,
+`tensor/src/backend/cpu/quantized.cy` maps input buffers without copies,
 validates buffer bounds/offsets, dispatches specialized 2/4/8-bit loops and dtype
 pairs, loads group parameters, and decodes a scalar weight inside the dot
 product. BF16 values are widened to F32 before arithmetic. The result uses
@@ -194,7 +194,7 @@ wall latency with output conversion must not be presented as kernel time.
 bits, low-bit-first packing, multiple groups and output rows, affine offsets,
 mixed F32/BF16 operands, 2/4/8-bit decoding, malformed shapes/options, Session
 ownership, Program inspection/native selection, and transposed/sliced views.
-`compute-core/src/backend/cpu/quantized.test.cy` checks native validation
+`tensor/src/backend/cpu/quantized.test.cy` checks native validation
 independently of the JavaScript checks. Type tests lock the public options and
 formal/evaluated result types. No Qwen-specific data is required for these tests.
 
@@ -203,7 +203,7 @@ cyna build .
 AFFON_ROOT="$PWD" build/affon \
   test test/e2e/program/operations/quantized-matmul.test.ts
 bun x tsc -p test/types/tsconfig.json --noEmit
-# In ../compute-core:
+# In ../tensor:
 cyna test src/backend/cpu/quantized.test.cy
 ```
 

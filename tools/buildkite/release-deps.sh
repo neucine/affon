@@ -70,7 +70,7 @@ clone_pinned() {
 
 export AFFON_SITE_HAO_REF="$hao_pin"
 clone_pinned hao "$hao_pin" hao
-clone_pinned tensor "$compute_pin" compute-core
+clone_pinned tensor "$compute_pin" tensor
 
 # Hao's Cyna manifests link the transpiler from its checkout-local target path.
 # Keep Cargo's output there so the pinned dependency layout works in CI.

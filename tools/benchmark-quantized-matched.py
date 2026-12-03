@@ -25,7 +25,7 @@ def main():
         p.error('Use at least 3 rounds, 100 samples and 300 ms warmup')
     environment = json.loads(subprocess.check_output([str(args.mlx_python.absolute()), '-c',
         'import json,mlx.core as mx,numpy as np; print(json.dumps(dict(mlx_version=mx.__version__,numpy_version=np.__version__,device=mx.device_info())))'], text=True))
-    native = root.parent/'compute-core/src/backend/cpu'
+    native = root.parent/'tensor/src/backend/cpu'
     environment['source_sha256'] = {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in [native/'quantized.cy', native/'storage.cy']}
     runs = []

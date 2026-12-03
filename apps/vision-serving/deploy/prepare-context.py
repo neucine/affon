@@ -41,7 +41,7 @@ for name, paths in {
         "patches",
         "tools/prepare_std_modules.sh",
     ],
-    "compute-core": ["cyna.toml", "src"],
+    "tensor": ["cyna.toml", "src"],
 }.items():
     for relative in paths:
         source, dest = repo.parent / name / relative, output / "source" / name / relative
