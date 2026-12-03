@@ -6,7 +6,7 @@ repository is `neucine/tensor`. Build the
 runtime from the repository root:
 
 ```sh
-./scripts/configure-provider.sh macos   # use linux on Linux, windows on Windows
+./tools/configure-provider.sh macos   # use linux on Linux, windows on Windows
 cyna build . --build default --output build/affon
 ```
 

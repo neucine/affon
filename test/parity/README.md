@@ -12,7 +12,7 @@ For a CPU add case, save this as `.tmp/my-add.json`:
 {"id":"cpu/f32/add/small_dense","op":"add","dtype":"f32","shape":[2,4],"layout":"dense"}
 ```
 
-The command below uses Affon's internal CPU isolation build. Build it with `scripts/build-provider.sh cpu` if needed, and install PyTorch for the target Python environment.
+The command below uses Affon's internal CPU isolation build. Build it with `tools/build-provider.sh cpu` if needed, and install PyTorch for the target Python environment.
 
 ```sh
 python3 test/parity/run.py \

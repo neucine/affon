@@ -130,9 +130,9 @@ cyna_build_config() {
 
 select_platform_manifest() {
   case "$(host_os)" in
-    darwin) run "$ROOT/scripts/configure-provider.sh" macos ;;
-    linux) run "$ROOT/scripts/configure-provider.sh" linux ;;
-    windows) run "$ROOT/scripts/configure-provider.sh" windows ;;
+    darwin) run "$ROOT/tools/configure-provider.sh" macos ;;
+    linux) run "$ROOT/tools/configure-provider.sh" linux ;;
+    windows) run "$ROOT/tools/configure-provider.sh" windows ;;
   esac
 }
 

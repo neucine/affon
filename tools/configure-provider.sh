@@ -5,8 +5,11 @@ profile=${1:-}
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 case "$profile" in
-  cpu|windows|windows-x64)
-    manifest=cyna.cpu.toml
+  cpu)
+    manifest=cyna.portable.toml
+    ;;
+  windows|windows-x64)
+    manifest=cyna.windows.toml
     ;;
   macos|darwin|darwin-arm64)
     manifest=cyna.macos.toml
