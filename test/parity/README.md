@@ -4,13 +4,19 @@ A parity case names one workload. Its run checks Affon output against an indepen
 
 ## Add and run one case
 
-Copy a JSON file in `cases/` and give it a stable ID, operation, dtype, and concrete shape. Add operation arguments only when that operation needs them. The ID names the device, dtype, operation, and variant; the file is the case definition. You do not run a generator or register the case in another file.
+Create a JSON file in `cases/` and give it a stable ID, operation, dtype, and concrete shape. Add operation arguments only when that operation needs them. The ID names the device, dtype, operation, and variant; the file is the case definition. You do not run a generator or register the case in another file.
 
-The CPU example uses Affon's internal CPU isolation build. Build it with `scripts/build-provider.sh cpu` if needed, and install PyTorch for the target Python environment.
+For a CPU add case, save this as `test/parity/cases/my-add.json`:
+
+```json
+{"id":"cpu/f32/add/small_dense","op":"add","dtype":"f32","shape":[2,4],"layout":"dense"}
+```
+
+The command below uses Affon's internal CPU isolation build. Build it with `scripts/build-provider.sh cpu` if needed, and install PyTorch for the target Python environment.
 
 ```sh
 python3 test/parity/run.py \
-  test/parity/cases/cpu-add-small.json \
+  test/parity/cases/my-add.json \
   --binary build/affon-cpu \
   --output-dir .tmp/parity-add-small-NEW-RUN
 ```
@@ -21,7 +27,7 @@ To compare with an earlier run on the same target, add `--baseline PATH/TO/EARLI
 
 ## Run an existing case list
 
-The `cases/` folder holds two small hand-written examples and 140 retained case lists in `cases/catalogs/`. The lists cover earlier parity work; they are snapshots, not separate timing definitions. They remain runnable without regenerating them:
+The `cases/` folder holds new hand-written cases and 140 retained case lists in `cases/catalogs/`. The lists cover earlier parity work; they are snapshots, not separate timing definitions. They remain runnable without regenerating them:
 
 ```sh
 python3 test/parity/run.py \

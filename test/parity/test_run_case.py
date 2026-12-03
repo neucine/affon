@@ -14,9 +14,18 @@ spec.loader.exec_module(runner)
 
 
 class RunCaseTest(unittest.TestCase):
+    def case_file(self, device):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / 'case.json'
+        path.write_text(json.dumps({'id': f'{device}/f32/add/small_dense',
+                                    'op': 'add', 'dtype': 'f32',
+                                    'shape': [2, 4], 'layout': 'dense'}))
+        return path
+
     def test_one_case_is_a_validated_catalog_without_a_generator(self):
         probes = runner.load('probe_for_test', 'probe-capabilities.py')
-        path = ROOT / 'test/parity/cases/metal-add-small.json'
+        path = self.case_file('metal')
         args = SimpleNamespace(case=path, catalog=None, cell=[])
         catalog, cases, source_hash = runner.selected_cases(args, probes)
         self.assertEqual(len(cases), 1)
@@ -37,7 +46,7 @@ class RunCaseTest(unittest.TestCase):
 
     def test_run_saves_peer_samples_and_compares_a_prior_run(self):
         probes = runner.load('probe_for_test', 'probe-capabilities.py')
-        case = ROOT / 'test/parity/cases/metal-add-small.json'
+        case = self.case_file('metal')
         cell = 'metal/f32/add/small_dense'
         def measure(binary, selected, iterations, samples, rounds, target, kind):
             return {'cell_id': cell, 'kind': kind,
@@ -82,7 +91,7 @@ class RunCaseTest(unittest.TestCase):
 
     def test_numerical_failure_skips_timing_and_saves_result(self):
         probes = runner.load('probe_for_test', 'probe-capabilities.py')
-        case = ROOT / 'test/parity/cases/cpu-add-small.json'
+        case = self.case_file('cpu')
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             binary = base / 'affon'
@@ -113,7 +122,7 @@ class RunCaseTest(unittest.TestCase):
             self.assertEqual(result['timing']['operator_peer']['status'], 'skipped')
 
     def test_catalog_uses_one_result_per_case_and_continues_after_failure(self):
-        case = json.loads((ROOT / 'test/parity/cases/cpu-add-small.json').read_text())
+        case = json.loads((self.case_file('cpu')).read_text())
         second = {**case, 'id': 'cpu/f32/add/second_dense'}
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
