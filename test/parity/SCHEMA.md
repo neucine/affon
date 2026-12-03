@@ -1,6 +1,6 @@
 # Parity terms and case dimensions
 
-The public workflow is **cases → run → results → compare**. Coverage reporting reads the saved results separately. Existing JSON field names remain compatible with retained runs.
+The public workflow is **case → run → result**. One hand-written JSON case can be run with `run.py --case`; the runner saves correctness and peer timing together and can compare with `--baseline`. Existing catalog and result fields remain compatible with retained runs.
 
 ## A case
 
@@ -19,7 +19,7 @@ A case is one concrete thing to check. Its ID is stable, and its dimensions are 
 | `scope` | Operation, Program, or model piece. Current operation cases run both an operator check and a composed Program check. Dedicated Program and model piece cases need their own runners; this runner accepts operation cases only. | Yes for a dedicated Program or model case |
 | `piece` | Graph or model identity for a dedicated Program or model case. | Yes when scope is Program or model piece |
 
-The case ID uses `device/dtype/operation/regime[/variant]`. The `operation_family` is derived from the operation; it is not a separate combination axis. The JSON case definition supplies concrete shapes, index types, axes, and other operation arguments. A catalog is simply a named list of cases. It is not a pass list. Only declared combinations are run; no implicit Cartesian product is claimed.
+The case ID uses `device/dtype/operation/regime[/variant]`. The `operation_family` is derived from the operation; it is not a separate combination axis. The JSON case definition supplies concrete shapes, index types, axes, and other operation arguments. A catalog is a retained list of cases from earlier work. Only declared cases are run; no implicit Cartesian product is claimed.
 
 ## A run and its results
 
@@ -29,7 +29,7 @@ A run records its target machine, software and binary identity, selected cases, 
 2. **Operator:** matched Affon and PyTorch correctness plus repeated timing.
 3. **Program:** a specified composition, with its own correctness and repeated timing.
 
-`manifest.json` summarizes every case and check. New runs also store a hash of each case definition so comparisons can detect changed inputs or options even when a case ID stays the same. `capability.json` is the historical filename for raw numerical results; `operator_peer/` and `program_peer/` contain raw timing results. Failure directories retain failed checks. `report.md` is the readable view. These filenames remain stable because saved links and hashes refer to them.
+`manifest.json` summarizes every case and check, including the peer version. New runs also store a hash of each case definition so comparisons can detect changed inputs or options even when a case ID stays the same. Single-case runs save `case.json`. `capability.json` is the historical filename for raw numerical results; `operator_peer/` and `program_peer/` contain raw Affon and peer timing samples. Failure directories retain failed checks. `report.md` is the readable view. These filenames remain stable because saved links and hashes refer to them.
 
 A check status is an **outcome**, not a case dimension. Run outcomes include passed, incorrect, and error. Coverage reporting separately classifies a planned cell as supported, unsupported, not applicable, or unknown. A passing timing check records samples; it does not accept a performance baseline.
 

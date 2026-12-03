@@ -13,7 +13,7 @@ performance evidence live under `test/parity/`.
 | `test/e2e/checkpoint/` | Checkpoint and safetensors behavior |
 | `test/e2e/cli/` | Subprocess checks for commands, exits, and package resolution |
 | `test/types/` | Compile-time public TypeScript contracts |
-| `test/parity/` | Independent numerical comparisons, peer timings, catalogs, and coverage reporting |
+| `test/parity/` | One-case output and peer timing comparisons, plus retained catalogs |
 | `test/support/` | Helpers shared by more than one e2e feature |
 
 Package and application tests stay beside their owners. The e2e coverage

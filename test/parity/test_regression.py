@@ -50,6 +50,10 @@ class RegressionTest(unittest.TestCase):
         current['target'] = 'same-device'
         current['samples'] = 10
         self.assertEqual(regression.compare(previous, current)['cells'][0]['timing'], {})
+        current['samples'] = 5
+        previous['peer_version'], current['peer_version'] = '2.0', '2.1'
+        self.assertFalse(regression.compare(previous, current)['protocol_matches'])
+        self.assertEqual(regression.compare(previous, current)['cells'][0]['timing'], {})
 
     def test_changed_case_definition_is_not_compared_as_regression(self):
         old = self.cell()

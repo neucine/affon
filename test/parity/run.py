@@ -13,6 +13,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from case import contract_hash, normalize
+import regression
 
 
 def load(name, path):
@@ -35,8 +36,31 @@ def target_for(cases):
     if backend == "metal":
         if not torch.backends.mps.is_available():
             raise RuntimeError("PyTorch MPS unavailable")
+    if backend == "cpu":
+        return f"{platform.node()}/{platform.system()}/{platform.release()}/{platform.machine()}/cpu"
     model = subprocess.check_output(["sysctl", "-n", "hw.model"], text=True).strip()
     return f"{model}/{platform.mac_ver()[0]}/{platform.machine()}"
+
+
+def selected_cases(args, probes):
+    if args.case:
+        case = json.loads(args.case.read_text())
+        if not isinstance(case, dict):
+            raise ValueError("case file must contain one JSON object")
+        catalog = {"schema_version": 1, "suite": "affon_capability_probes", "cases": [case]}
+        source_bytes = args.case.read_bytes()
+    else:
+        source_bytes = args.catalog.read_bytes()
+        catalog = json.loads(source_bytes)
+    cases = probes.validate_catalog(catalog)
+    selected = set(args.cell or ())
+    if selected:
+        missing = selected - {case["id"] for case in cases}
+        if missing:
+            raise ValueError(f"cases absent from input: {sorted(missing)}")
+        cases = [case for case in cases if case["id"] in selected]
+        catalog = {**catalog, "cases": cases}
+    return catalog, cases, hashlib.sha256(source_bytes).hexdigest()
 
 
 def run(args):
@@ -44,24 +68,19 @@ def run(args):
         raise ValueError("need positive iterations, at least three samples and two rounds")
     if not args.binary.is_file():
         raise FileNotFoundError(args.binary)
-    catalog_bytes = args.catalog.read_bytes()
-    source_catalog_sha256 = hashlib.sha256(catalog_bytes).hexdigest()
-    catalog = json.loads(catalog_bytes)
     probes = load("capability_probes", "probe-capabilities.py")
-    cases = probes.validate_catalog(catalog)
-    selected = set(getattr(args, "cell", ()) or ())
-    if selected:
-        missing = selected - {case["id"] for case in cases}
-        if missing:
-            raise ValueError(f"cells absent from catalog: {sorted(missing)}")
-        cases = [case for case in cases if case["id"] in selected]
-        catalog = {**catalog, "cases": cases}
-        catalog_bytes = (json.dumps(catalog, indent=2) + "\n").encode()
+    catalog, cases, source_catalog_sha256 = selected_cases(args, probes)
+    catalog_bytes = (args.catalog.read_bytes() if args.catalog and not args.cell else
+                     (json.dumps(catalog, indent=2) + "\n").encode())
     if not cases:
         raise ValueError("empty batch catalog")
     axes = {case['id']: normalize(case) for case in cases}
     if any(value['scope'] != 'operation' for value in axes.values()):
         raise ValueError('this runner accepts operation cases; Program and model piece runners need their own contracts')
+    try:
+        import torch
+    except ImportError as error:
+        raise SystemExit("PyTorch is required for matched parity timing on this target") from error
     output = args.output_dir.resolve()
     if output.exists():
         raise FileExistsError(f"choose a fresh output directory: {output}")
@@ -69,6 +88,8 @@ def run(args):
     output.mkdir(parents=True)
     snapshot = output / "catalog.json"
     snapshot.write_bytes(catalog_bytes)
+    if args.case:
+        (output / "case.json").write_bytes(args.case.read_bytes())
     probe_path = output / "capability.json"
     subprocess.run([sys.executable, str(ROOT / "test/parity/reference/probe-capabilities.py"),
                     "--binary", str(args.binary.resolve()), "--catalog", str(snapshot),
@@ -133,21 +154,33 @@ def run(args):
                "catalog_sha256": hashlib.sha256(catalog_bytes).hexdigest(),
                "source_catalog_sha256": source_catalog_sha256,
                "binary_sha256": probe["binary_sha256"], "target": target,
+               "peer_engine": "pytorch", "peer_version": torch.__version__,
                "iterations": args.iterations, "samples": args.samples, "rounds": args.rounds,
                "cells": [rows[cell] for cell in expected_ids]}
     (output / "manifest.json").write_text(json.dumps(summary, indent=2) + "\n")
     subprocess.run([sys.executable, str(ROOT / "test/parity/report.py"),
                     str(output / "manifest.json"), "--output", str(output / "report.md")], check=True)
-    subprocess.run([sys.executable, str(ROOT / "test/parity/index.py")], check=True)
+    if args.baseline:
+        comparison = regression.compare(regression.read_manifest(args.baseline), summary,
+                                        args.timing_factor)
+        (output / "regression.json").write_text(json.dumps(comparison, indent=2) + "\n")
+        (output / "regression.md").write_text(regression.render(comparison))
     print(json.dumps({"output": str(output), "candidate_cells": len(cases),
                       "correct": len(outcomes),
                       "operator_passed": sum(row["operator_peer"] == "passed" for row in rows.values()),
                       "program_passed": sum(row["program_peer"] == "passed" for row in rows.values())}))
+    if any((row["probe_status"], row["operator_peer"], row["program_peer"]) !=
+           ("correct", "passed", "passed") for row in rows.values()):
+        raise SystemExit(1)
+    if args.baseline and comparison["correctness_regressions"]:
+        raise SystemExit(1)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalog", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--catalog", type=Path, help="existing list of cases")
+    source.add_argument("--case", type=Path, help="one hand-written JSON case")
     parser.add_argument("--cell", action="append", default=[],
                         help="run only this exact catalog cell; repeat for a small selection")
     parser.add_argument("--binary", type=Path, default=ROOT / "build/affon")
@@ -155,7 +188,13 @@ def main():
     parser.add_argument("--iterations", type=int, default=10)
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--baseline", type=Path, help="previous run directory or manifest")
+    parser.add_argument("--timing-factor", type=float, default=1.5)
     args = parser.parse_args()
+    if args.case and args.cell:
+        parser.error("--cell is only used with --catalog")
+    if args.timing_factor <= 1:
+        parser.error("--timing-factor must exceed 1")
     run(args)
 
 

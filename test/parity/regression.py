@@ -15,7 +15,9 @@ def compare(previous, current, timing_factor=1.5):
     if len(old) != len(previous['cells']) or len(new) != len(current['cells']):
         raise ValueError('duplicate cell in manifest')
     target_matches = previous['target'] == current['target']
-    protocol_matches = all(previous[key] == current[key] for key in ('iterations', 'samples', 'rounds'))
+    protocol_matches = (all(previous[key] == current[key] for key in ('iterations', 'samples', 'rounds'))
+                        and all(previous.get(key) == current.get(key)
+                                for key in ('peer_engine', 'peer_version')))
     rows = []
     contract_changes = []
     for cell in sorted(old.keys() & new.keys()):

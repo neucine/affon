@@ -1,5 +1,7 @@
 # Performance coverage and model onboarding
 
+For operator parity, define one case in [`../parity/cases/`](../parity/cases/) and run it with [`../parity/run.py`](../parity/README.md). The same run checks output and records raw Affon and peer timing samples. This page retains the older coverage and model-performance records; no generator or promotion step is needed to save a new parity run.
+
 The retained result corpus lives in the sibling `affon-evidence` directory.
 `test/benchmark/results` is a local compatibility link to that directory, so
 existing run commands, artifact hashes, and historical absolute paths continue
