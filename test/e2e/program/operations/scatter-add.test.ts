@@ -17,7 +17,7 @@ for (const device of testDevices(['cpu', 'metal', 'cuda'] as const)) describe(`s
     const executable = session.compile(source, { explanationLevel: 'detailed' })
     const output = executable.run({ base, indices, updates })
     expect(output.to_array()).toEqual([[2, 4, 3], [6, 6, 9]])
-    expect(JSON.stringify(executable.explain()).includes('metal_primitive')).toBe(device === 'metal')
+    expect(JSON.stringify(executable.explain()).includes('metal_metal_indexing_family')).toBe(device === 'metal')
     output.dispose(); executable.dispose(); immediate.dispose(); updates.dispose(); indices.dispose(); base.dispose(); session.dispose()
   })
 

@@ -235,7 +235,7 @@ fn save_native(ctx: *c_void, _: js.JsValue, argument_count: c_int,
             const ignored = error_code;
             return js.type_error(ctx, "checkpoint tensor is not readable");
         };
-        const tensor_data = graph.tensor_bytes(&tensor);
+        const tensor_data = graph.tensor_bytes(tensor);
         for byte in tensor_data[..] {
             output.push(byte);
         }

@@ -47,6 +47,6 @@ testOn('metal')('metal keeps a scalar reduction between GPU producer and consume
     Array.from({ length: 5 }, (_, col) => row * 5 + col)))
   const output = executable.run({ input })
   expect(output.to_array()).toEqual([[54120]])
-  expect(JSON.stringify(executable.explain())).toContain('metal.reduce_to_shape.scalar_parallel')
+  expect(JSON.stringify(executable.explain())).toContain('metal_metal_reduce')
   output.dispose(); input.dispose(); executable.dispose(); session.dispose()
 })

@@ -27,7 +27,7 @@ describe('Reduction axes, values, and repeatability', () => {
     const input = session.tensor(Array.from({ length: 129 }, (_, row) => Array(257).fill(row)))
     const output = executable.run({ input })
     expect(output.to_array()).toEqual(Array.from({ length: 129 }, (_, row) => row * 4 * 257))
-    expect(JSON.stringify(executable.explain())).toContain('metal.reduction.parallel_generic')
+    expect(JSON.stringify(executable.explain())).toContain('metal_metal_reduction_family')
     output.dispose(); input.dispose(); executable.dispose(); session.dispose()
   })
 
@@ -46,7 +46,7 @@ describe('Reduction axes, values, and repeatability', () => {
     const output = executable.run({ input, zeros })
     const expected = 2 * (257 * 257 - 1) / 12
     expect((output.to_array() as number[]).every(value => Math.abs(value - expected) < 0.01)).toBe(true)
-    expect(JSON.stringify(executable.explain())).toContain('metal.reduction.parallel_generic')
+    expect(JSON.stringify(executable.explain())).toContain('metal_metal_reduction_family')
     output.dispose(); zeros.dispose(); input.dispose(); executable.dispose(); session.dispose()
   })
 

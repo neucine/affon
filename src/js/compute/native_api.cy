@@ -1,15 +1,15 @@
 import compute_core.lib as compute;
-import { ComputeError, DType, OptimizationGoal } from compute_core.lib;
-import { OpTag } from compute_core.types;
-import { SliceRange } from compute_core.program.operation;
 import {
+    ComputeError,
+    DType,
+    OpTag,
+    OptimizationGoal,
     ResidualPolicy,
-    default_search_limits
-} from compute_core.compiler.executable;
-import { error_name } from compute_core.compiler.index;
-import compute_core.program.support.bfloat;
-import compute_core.backend.cpu.math_unary as cpu_math;
-import compute_core.backend.cpu.numeric;
+    SliceRange,
+    default_search_limits,
+    error_name
+} from compute_core.lib;
+import affon_provider.provider as platform_provider;
 import { env_get } from std.process;
 import { Metric, MetricKind, MetricUnit } from std.telemetry;
 import { monotonic_ns } from std.time;
@@ -28,8 +28,8 @@ import {
 struct SessionSlot {
     generation: u32;
     alive: bool;
-    context_address: usize;
     session_address: usize;
+    provider: ?compute.Provider;
     cuda: bool;
     metal: bool;
     device: string;
@@ -46,7 +46,7 @@ struct TensorSlot {
 }
 
 struct TensorValue {
-    value: compute.Tensor;
+    value: Tensor;
 }
 
 struct TensorBox {
@@ -101,8 +101,8 @@ const maximum_executables: usize = 4096;
 var sessions: [64]SessionSlot = [SessionSlot {
     generation: 0,
     alive: false,
-    context_address: 0,
     session_address: 0,
+    provider: none,
     cuda: false,
     metal: false,
     device: "cpu",
@@ -163,24 +163,6 @@ fn session_device(handle: usize): string {
     return "cpu";
 }
 
-fn context_pointer(address: usize): *c_void {
-    unchecked {
-        return address as! *c_void;
-    }
-}
-
-fn session_backend(handle: usize): compute.PreparedBackend {
-    const session = sessions[handle];
-    const context = context_pointer(session.context_address);
-    if session.cuda {
-        return compute.cuda_backend(context as! *compute.CudaContext);
-    }
-    if session.metal {
-        return compute.metal_backend(context as! *compute.MetalContext);
-    }
-    return compute.cpu_backend(context as! *compute.CpuContext);
-}
-
 fn session_pointer(handle: usize): *SessionBox {
     const session = sessions[handle];
     unchecked {
@@ -197,17 +179,17 @@ fn resident_session(handle: usize): &compute.Session {
 
 fn current_session_tensor(handle: usize,
     resident: &const compute.TensorHandle
-): compute.Tensor ! compute.ComputeError {
+): Tensor ! compute.ComputeError {
     const session_value = resident_session(handle);
     return try session_value.tensor(resident);
 }
 
-fn resident_tensor(handle: usize, value: compute.Tensor): compute.TensorHandle ! compute.ComputeError {
+fn resident_tensor(handle: usize, value: Tensor): compute.TensorHandle ! compute.ComputeError {
     const session_value = resident_session(handle);
     return try session_value.create_tensor(value);
 }
 
-fn resident_view(handle: usize, resident: &const compute.TensorHandle): compute.Tensor ! compute.ComputeError {
+fn resident_view(handle: usize, resident: &const compute.TensorHandle): Tensor ! compute.ComputeError {
     const session_value = resident_session(handle);
     return try session_value.tensor(resident);
 }
@@ -337,7 +319,7 @@ fn tensor_box(handle: usize): *TensorBox {
     }
 }
 
-fn tensor_value(handle: usize): compute.Tensor ! compute.ComputeError {
+fn tensor_value(handle: usize): Tensor ! compute.ComputeError {
     return try tensor_for_handle(handle);
 }
 
@@ -580,10 +562,10 @@ fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
     return object;
 }
 
-fn create_tensor_object(ctx: *c_void, value: compute.Tensor,
+fn create_tensor_object(ctx: *c_void, value: Tensor,
     session: usize, session_generation: u32, dense: bool
 ): js.JsValue {
-    const tensor_spec = compute.clone_tensor_spec(&value.spec);
+    const tensor_spec = compute.tensor_spec(value);
     const holder = new TensorValue {
         value: value
     };
@@ -629,7 +611,7 @@ pub fn live_tensor_handle(ctx: *c_void, value: js.JsValue): ?usize {
     return live_tensor(ctx, value);
 }
 
-pub fn tensor_for_handle(handle: usize): compute.Tensor ! compute.ComputeError {
+pub fn tensor_for_handle(handle: usize): Tensor ! compute.ComputeError {
     const box = tensor_box(handle);
     unchecked {
         const data_address = (*box).data_address;
@@ -650,18 +632,12 @@ pub fn tensor_spec_for_handle(handle: usize): compute.TensorSpec {
     return compute.clone_tensor_spec(tensor_spec_value(handle));
 }
 
-pub fn detached_tensor(ctx: *c_void, value: compute.Tensor): js.JsValue {
+pub fn detached_tensor(ctx: *c_void, value: Tensor): js.JsValue {
     return create_tensor_object(ctx, value, maximum_sessions, 0, true);
 }
 
-fn tensor_number(value: &const compute.Tensor, index: usize): f64 ! compute.ComputeError {
-    return switch value.data {
-        .f32(values) => numeric.f32_to_f64(values[index]);
-        .f64(values) => values[index];
-        .u32(values) => values[index] as f64;
-        .i64(values) => values[index] as f64;
-        .bf16(values) => numeric.f32_to_f64(bfloat.to_f32(values[index]));
-    };
+fn tensor_number(value: Tensor, index: usize): f64 ! compute.ComputeError {
+    return try compute.tensor_number(value, index);
 }
 
 fn tensor_item(ctx: *c_void, this_value: js.JsValue, argument_count: c_int,
@@ -674,14 +650,14 @@ fn tensor_item(ctx: *c_void, this_value: js.JsValue, argument_count: c_int,
             const ignored = error_code;
             return js.type_error(ctx, "invalid Tensor");
         };
-        const count = tensor.spec.element_count() catch (error_code) {
+        const count = tensor.element_count() catch (error_code) {
             const ignored = error_code;
             return js.type_error(ctx, "invalid Tensor");
         };
         if count != 1 {
             return js.type_error(ctx, "item() requires a one-element Tensor");
         }
-        const value = tensor_number(&tensor, 0) catch (error_code) {
+        const value = tensor_number(tensor, 0) catch (error_code) {
             const ignored = error_code;
             return js.type_error(ctx, "invalid Tensor");
         };
@@ -707,65 +683,9 @@ fn tensor_to_array(ctx: *c_void, this_value: js.JsValue,
             return js.type_error(ctx, "invalid Tensor");
         };
         var cursor: usize = 0;
-        return build_tensor_array(ctx, &tensor, 0, &cursor);
+        return build_tensor_array(ctx, tensor, 0, &cursor);
     }
     return js.type_error(ctx, "Tensor has been disposed");
-}
-
-fn tensor_value_address(tensor: &const compute.Tensor): usize {
-    const owned = compute.clone_tensor(tensor);
-    return switch owned.data {
-        .f32(values) => slice_address_f32(values);
-        .f64(values) => slice_address_f64(values);
-        .i64(values) => slice_address_i64(values);
-        .u32(values) => slice_address_u32(values);
-        .bf16(values) => slice_address_bf16(values);
-    };
-}
-
-fn slice_address_f32(values: List<f32>): usize {
-    if values.len() == 0 {
-        return 0;
-    }
-    unchecked {
-        return values[..].ptr as! usize;
-    }
-}
-
-fn slice_address_f64(values: List<f64>): usize {
-    if values.len() == 0 {
-        return 0;
-    }
-    unchecked {
-        return values[..].ptr as! usize;
-    }
-}
-
-fn slice_address_i64(values: List<i64>): usize {
-    if values.len() == 0 {
-        return 0;
-    }
-    unchecked {
-        return values[..].ptr as! usize;
-    }
-}
-
-fn slice_address_u32(values: List<u32>): usize {
-    if values.len() == 0 {
-        return 0;
-    }
-    unchecked {
-        return values[..].ptr as! usize;
-    }
-}
-
-fn slice_address_bf16(values: List<u16>): usize {
-    if values.len() == 0 {
-        return 0;
-    }
-    unchecked {
-        return values[..].ptr as! usize;
-    }
 }
 
 fn read_f32_at(data: *const c_uchar, index: usize): f32 {
@@ -802,11 +722,13 @@ fn tensor_number_bytes(data: *const c_uchar, index: usize,
     dtype: DType
 ): f64 {
     return switch dtype {
-        .f32 => numeric.f32_to_f64(read_f32_at(data, index));
+        .f32 => compute.f32_as_f64(read_f32_at(data, index));
         .f64 => read_f64_at(data, index);
         .u32 => read_u32_at(data, index) as f64;
         .i64 => read_i64_at(data, index) as f64;
-        .bf16 => numeric.f32_to_f64(bfloat.to_f32(read_u16_at(data, index)));
+        .bf16 => compute.f32_as_f64(
+            compute.bfloat_to_f32(read_u16_at(data, index))
+        );
     };
 }
 
@@ -920,10 +842,11 @@ fn build_view_array_bytes(ctx: *c_void, data: *const c_uchar, dtype: DType,
     return result;
 }
 
-fn build_tensor_array(ctx: *c_void, tensor: &const compute.Tensor, depth: usize,
+fn build_tensor_array(ctx: *c_void, tensor: Tensor, depth: usize,
     cursor: &usize
 ): js.JsValue {
-    const dimensions = tensor.spec.dimensions[..];
+    const tensor_spec = compute.tensor_spec(tensor);
+    const dimensions = tensor_spec.dimensions[..];
     if depth == dimensions.len() {
         var selected: usize = 0;
         unchecked {
@@ -963,7 +886,7 @@ fn tensor_to_bytes(ctx: *c_void, this_value: js.JsValue,
             const data_address = (*box).data_address;
             if data_address != 0 {
                 const holder = data_address as! *TensorValue;
-                return tensor_buffer(ctx, &(*holder).value);
+                return tensor_buffer(ctx, (*holder).value);
             }
         }
         if resident_backing_buffer(ctx, handle) is buffer {
@@ -973,7 +896,7 @@ fn tensor_to_bytes(ctx: *c_void, this_value: js.JsValue,
             const ignored = error_code;
             return js.type_error(ctx, "invalid Tensor");
         };
-        return tensor_buffer(ctx, &tensor);
+        return tensor_buffer(ctx, tensor);
     }
     return js.type_error(ctx, "Tensor has been disposed");
 }
@@ -1015,23 +938,53 @@ fn resident_backing_buffer(ctx: *c_void, handle: usize): ?js.JsValue {
     return none;
 }
 
-fn tensor_buffer(ctx: *c_void, tensor: &const compute.Tensor): js.JsValue {
-    return switch tensor.data {
-        .f32(values) => buffer_from_slice(
-            ctx, values[..].ptr as! *const c_void, values.len() * 4
-        );
-        .f64(values) => buffer_from_slice(
-            ctx, values[..].ptr as! *const c_void, values.len() * 8
-        );
-        .i64(values) => buffer_from_slice(
-            ctx, values[..].ptr as! *const c_void, values.len() * 8
-        );
-        .u32(values) => buffer_from_slice(
-            ctx, values[..].ptr as! *const c_void, values.len() * 4
-        );
-        .bf16(values) => buffer_from_slice(
-            ctx, values[..].ptr as! *const c_void, values.len() * 2
-        );
+fn tensor_buffer(ctx: *c_void, tensor: Tensor): js.JsValue {
+    return switch tensor.dtype() {
+        .f32 => {
+            const values = tensor.owned_f32() catch (error_code) {
+                const ignored = error_code;
+                return js.type_error(ctx, "invalid Tensor data");
+            };
+            yield buffer_from_slice(
+                ctx, values[..].ptr as! *const c_void, values.len() * 4
+            );
+        }
+        .f64 => {
+            const values = tensor.owned_f64() catch (error_code) {
+                const ignored = error_code;
+                return js.type_error(ctx, "invalid Tensor data");
+            };
+            yield buffer_from_slice(
+                ctx, values[..].ptr as! *const c_void, values.len() * 8
+            );
+        }
+        .i64 => {
+            const values = tensor.owned_i64() catch (error_code) {
+                const ignored = error_code;
+                return js.type_error(ctx, "invalid Tensor data");
+            };
+            yield buffer_from_slice(
+                ctx, values[..].ptr as! *const c_void, values.len() * 8
+            );
+        }
+        .u32 => {
+            const values = tensor.owned_u32() catch (error_code) {
+                const ignored = error_code;
+                return js.type_error(ctx, "invalid Tensor data");
+            };
+            yield buffer_from_slice(
+                ctx, values[..].ptr as! *const c_void, values.len() * 4
+            );
+        }
+        .bf16 => {
+            const values = tensor.owned_bf16() catch (error_code) {
+                const ignored = error_code;
+                return js.type_error(ctx, "invalid Tensor data");
+            };
+            yield buffer_from_slice(
+                ctx, values[..].ptr as! *const c_void, values.len() * 2
+            );
+        }
     };
 }
 
@@ -2033,48 +1986,48 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         }
     }
     const handle = selected_session;
-    var context_address: usize = 0;
-    if uses_cuda {
-        const context = compute.allocate_cuda_context(device_ordinal)
-        catch (error_code) {
-            const ignored = error_code;
-            compute.report_cuda_error();
-            return js.type_error_string(
-                ctx,
-                $"backend unavailable: {selected_device}"
-            );
-        };
-        unchecked {
-            context_address = context as! usize;
-        }
-    } else if uses_metal {
-        const context = compute.allocate_metal_context() catch (error_code) {
+    var selected_provider = compute.provider_for_target(
+        compute.cpu_target()
+    ) catch (error_code) {
+        const ignored = error_code;
+        return js.type_error(ctx, "CPU provider is unavailable");
+    };
+    if uses_cuda or uses_metal {
+        selected_provider = platform_provider.provider_for_device(
+            selected_device,
+            device_ordinal
+        ) catch (error_code) {
             const ignored = error_code;
             return js.type_error_string(
                 ctx,
                 $"backend unavailable: {selected_device}"
             );
         };
-        unchecked {
-            context_address = context as! usize;
-        }
-    } else {
-        const context = compute.allocate_cpu_context() catch (error_code) {
-            const ignored = error_code;
-            return js.type_error_string(
-                ctx,
-                $"backend unavailable: {selected_device}"
-            );
-        };
-        unchecked {
-            context_address = context as! usize;
-        }
     }
+    const session_config: compute.SessionConfig = {
+        max_resident_bytes: none
+    };
+    const resident_value = compute.session_with_provider(
+        &selected_provider,
+        session_config
+    ) catch (error_code) {
+        const ignored = error_code;
+        if uses_cuda or uses_metal {
+            platform_provider.report_error(selected_device);
+        }
+        return js.type_error_string(
+            ctx,
+            $"backend unavailable: {selected_device}"
+        );
+    };
+    const session_box = new SessionBox {
+        value: resident_value
+    };
     sessions[handle] = SessionSlot {
         generation: generation(),
         alive: true,
-        context_address: context_address,
-        session_address: 0,
+        session_address: resource.leak(session_box) as! usize,
+        provider: selected_provider,
         cuda: uses_cuda,
         metal: uses_metal,
         device: selected_device,
@@ -2084,13 +2037,6 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         hardware_metrics: hardware_metrics,
         profiler_markers: profiler_markers
     };
-    const backend = session_backend(handle);
-    const session_box = new SessionBox {
-        value: compute.session(backend, none)
-    };
-    var updated_slot = sessions[handle];
-    updated_slot.session_address = resource.leak(session_box) as! usize;
-    sessions[handle] = updated_slot;
     const object = js.new_object(ctx);
     js.set_number(ctx, object, "__affon_handle", handle as f64);
     js.set_string(ctx, object, "device", sessions[handle].device);
@@ -2121,8 +2067,8 @@ fn session_dispose(ctx: *c_void, this_value: js.JsValue,
             sessions[handle] = SessionSlot {
                 generation: current.generation,
                 alive: false,
-                context_address: 0,
                 session_address: 0,
+                provider: none,
                 cuda: false,
                 metal: false,
                 device: "cpu",
@@ -2168,22 +2114,6 @@ fn session_dispose(ctx: *c_void, this_value: js.JsValue,
                     var dropped: ^SessionBox =
                     resource.from_raw(session_box);
                     drop dropped;
-                }
-            }
-            if current.context_address != 0 {
-                const context = context_pointer(current.context_address);
-                if current.cuda {
-                    compute.release_cuda_context(
-                        context as! *compute.CudaContext
-                    );
-                } else if current.metal {
-                    compute.release_metal_context(
-                        context as! *compute.MetalContext
-                    );
-                } else {
-                    compute.release_cpu_context(
-                        context as! *compute.CpuContext
-                    );
                 }
             }
         }
@@ -2235,7 +2165,7 @@ fn session_tensor(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         const ignored = error_code;
         return js.type_error(ctx, "tensor creation failed");
     };
-    const object_spec = compute.clone_tensor_spec(&value.spec);
+    const object_spec = compute.tensor_spec(value);
     const resident = resident_tensor(session, value) catch (error_code) {
         const ignored = error_code;
         return js.type_error(ctx, "tensor creation failed");
@@ -2334,7 +2264,7 @@ fn session_tensor_bytes(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         const ignored = error_code;
         return js.type_error(ctx, "tensor creation failed");
     };
-    const object_spec = compute.clone_tensor_spec(&value.spec);
+    const object_spec = compute.tensor_spec(value);
     const resident = resident_tensor(session, value) catch (error_code) {
         const ignored = error_code;
         return js.type_error(ctx, "tensor creation failed");
@@ -2435,12 +2365,12 @@ fn session_full(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     )
     catch (error_code) {
         const ignored = error_code;
-        return js.type_error(ctx, "tensor creation failed");
+        return js.type_error(ctx, "tensor value creation failed");
     };
-    const object_spec = compute.clone_tensor_spec(&value.spec);
+    const object_spec = compute.tensor_spec(value);
     const resident = resident_tensor(session, value) catch (error_code) {
         const ignored = error_code;
-        return js.type_error(ctx, "tensor creation failed");
+        return js.type_error(ctx, "resident tensor creation failed");
     };
     return create_session_tensor_object(
         ctx,
@@ -2454,7 +2384,7 @@ fn session_full(ctx: *c_void, _: js.JsValue, argument_count: c_int,
 
 fn tensor_from_numbers(ctx: *c_void, values: []const f64,
     selected_dtype: DType, dimensions: []const usize
-): compute.Tensor ! compute.ComputeError {
+): Tensor ! compute.ComputeError {
     const ignored_context = ctx;
     const tensor_spec = try spec(selected_dtype, dimensions);
     if selected_dtype == DType.f32 {
@@ -2483,7 +2413,7 @@ fn tensor_from_numbers(ctx: *c_void, values: []const f64,
     }
     var data: List<u16> = list<u16>();
     for value in values {
-        data.push(bfloat.from_f32(numeric.round_f32(value)));
+        data.push(compute.bfloat_from_f32(compute.round_f32(value)));
     }
     return try compute.tensor_bf16(tensor_spec, data[..]);
 }
@@ -2514,12 +2444,16 @@ fn compile_program(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     if not decode_compile_options(ctx, options_value, &options) {
         return js.type_error(ctx, "invalid compile options descriptor");
     }
-    const backend = session_backend(session);
-    const compiled = graph.compile_program(&program, &options, &backend)
+    const selected_provider = sessions[session].provider;
+    if selected_provider is none {
+        return js.type_error(ctx, "Session provider is unavailable");
+    }
+    const provider = selected_provider;
+    const compiled = graph.compile_program(&program, &options, &provider)
     catch (error_code) {
         const failure = error_name(error_code);
-        if sessions[session].cuda {
-            compute.report_cuda_error();
+        if sessions[session].cuda or sessions[session].metal {
+            platform_provider.report_error(sessions[session].device);
         }
         return js.type_error_string(
             ctx,
@@ -2759,11 +2693,11 @@ fn runtime_evidence(executable: *ExecutableSlot): plan.RuntimeEvidence {
 
 fn empty_outputs(ctx: *c_void,
     executable: &const compute.Executable
-): ?List<compute.Tensor> {
+): ?List<Tensor> {
     if executable.graph.output_bindings.len() == 0 {
         return none;
     }
-    var outputs: List<compute.Tensor> = list<compute.Tensor>();
+    var outputs: List<Tensor> = list<Tensor>();
     for output in executable.graph.output_bindings[..] {
         if output >= executable.graph.values.len() {
             return none;
@@ -2870,7 +2804,7 @@ fn run_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     }
     const started = now_ns();
     var outputs: List<compute.TensorHandle> = list<compute.TensorHandle>();
-    var empty_tensors: List<compute.Tensor> = list<compute.Tensor>();
+    var empty_tensors: List<Tensor> = list<Tensor>();
     var produced_empty = false;
     if empty_outputs(ctx, &compiled.executable) is empty_values {
         empty_tensors = empty_values;
@@ -2881,8 +2815,9 @@ fn run_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
             &compiled.executable,
             handles[..]
         ) catch (error_code) {
-            if session < maximum_sessions and sessions[session].cuda {
-                compute.report_cuda_error();
+            if session < maximum_sessions and
+            (sessions[session].cuda or sessions[session].metal) {
+                platform_provider.report_error(sessions[session].device);
             }
             const failure = error_name(error_code);
             const elapsed = now_ns() - started;
@@ -2993,7 +2928,7 @@ fn default_device(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     if env_get("AFFON_DEVICE") is device {
         return js.string(ctx, device);
     }
-    if compute.cuda_available() {
+    if platform_provider.available("cuda") {
         return js.string(ctx, "cuda");
     }
     return js.string(ctx, "cpu");
@@ -3188,18 +3123,22 @@ fn stft_power(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         const ignored = error_code;
         return js.type_error(ctx, "stftPower requires Tensor inputs");
     };
-    if signal.spec.dtype != DType.f32 or
-    window.spec.dtype != DType.f64 or
-    signal.spec.dimensions.len() != 1 or
-    window.spec.dimensions.len() != 1 or
+    const signal_spec = compute.tensor_spec(signal);
+    const window_spec = compute.tensor_spec(window);
+    if signal_spec.dtype != DType.f32 or
+    window_spec.dtype != DType.f64 or
+    signal_spec.dimensions.len() != 1 or
+    window_spec.dimensions.len() != 1 or
     not dense(signal_handle) or not dense(window_handle) {
         return js.type_error(
             ctx,
             "stftPower requires contiguous CPU f32 signal and f64 window"
         );
     }
-    if signal.data is .f32(samples) {
-        if window.data is .f64(weights) {
+    const signal_data = compute.tensor_data(signal);
+    const window_data = compute.tensor_data(window);
+    if signal_data is .f32(samples) {
+        if window_data is .f64(weights) {
             const n = weights.len();
             if n >= 2 and n <= 4096 and padded_length >= samples.len() and
             padded_length > n / 2 and frames <= 1 + padded_length / hop {
@@ -3215,10 +3154,10 @@ fn stft_power(ctx: *c_void, _: js.JsValue, argument_count: c_int,
                 while index < n {
                     const angle = -2.0 * pi * index as f64 / n as f64;
                     workspace[n * 4 + index] =
-                    cpu_math.compute(OpTag.cos, angle)
+                    compute.scalar_floating_unary(OpTag.cos, angle)
                     catch (error_code) => 0.0;
                     workspace[n * 5 + index] =
-                    cpu_math.compute(OpTag.sin, angle)
+                    compute.scalar_floating_unary(OpTag.sin, angle)
                     catch (error_code) => 0.0;
                     index = index + 1;
                 }
@@ -3244,7 +3183,7 @@ fn stft_power(ctx: *c_void, _: js.JsValue, argument_count: c_int,
                         }
                         var value: f64 = 0.0;
                         if source < samples.len() {
-                            value = numeric.f32_to_f64(samples[source]);
+                            value = compute.f32_as_f64(samples[source]);
                         }
                         const weighted = value * weights[index];
                         workspace[n * 6 + index] = weighted;
@@ -3314,22 +3253,26 @@ fn filterbank(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         const ignored = error_code;
         return js.type_error(ctx, "filterbank requires Tensor inputs");
     };
-    if spectrum.spec.dtype != DType.f64 or
-    filters.spec.dtype != DType.f64 or
-    spectrum.spec.dimensions.len() != 2 or
-    filters.spec.dimensions.len() != 2 or
+    const spectrum_spec = compute.tensor_spec(spectrum);
+    const filters_spec = compute.tensor_spec(filters);
+    if spectrum_spec.dtype != DType.f64 or
+    filters_spec.dtype != DType.f64 or
+    spectrum_spec.dimensions.len() != 2 or
+    filters_spec.dimensions.len() != 2 or
     not dense(spectrum_handle) or not dense(filters_handle) {
         return js.type_error(
             ctx,
             "filterbank requires contiguous CPU f64 matrices"
         );
     }
-    if spectrum.data is .f64(values) {
-        if filters.data is .f64(weights) {
-            const bins = spectrum.spec.dimensions[0];
-            const frames = spectrum.spec.dimensions[1];
-            const bands = filters.spec.dimensions[0];
-            if filters.spec.dimensions[1] == bins and
+    const spectrum_data = compute.tensor_data(spectrum);
+    const filters_data = compute.tensor_data(filters);
+    if spectrum_data is .f64(values) {
+        if filters_data is .f64(weights) {
+            const bins = spectrum_spec.dimensions[0];
+            const frames = spectrum_spec.dimensions[1];
+            const bands = filters_spec.dimensions[0];
+            if filters_spec.dimensions[1] == bins and
             bins > 0 and frames > 0 and bands > 0 {
                 var destination: List<f64> = list<f64>();
                 var index: usize = 0;

@@ -65,12 +65,10 @@ for (const device of testDevices(['cpu', 'metal', 'cuda'] as const)) describe(`q
     const session = new Session({ device })
     const executable = session.compile(source, { explanationLevel: 'detailed' })
     const explanation = JSON.stringify(executable.explain())
-    const implementation = device === 'cuda'
-      ? 'cpu_quantized_matmul'
-      : `${device}_quantized_matmul`
+    const implementation = `${device}_quantized_matmul`
     expect(explanation.includes(implementation)).toBe(true)
     expect(explanation.includes(`${device}_host_`)).toBe(false)
-    if (device === 'metal') expect(() => session.compile(source, { numericalPolicy: 'exact_only' })).toThrow()
+    if (device === 'metal') session.compile(source, { numericalPolicy: 'exact_only' }).dispose()
     const x = session.tensor([[1, 2, 3, 4]])
     const w = session.tensor([[0x04030201]], { dtype: 'u32' })
     const s = session.tensor([[1]], { dtype: 'bf16' })

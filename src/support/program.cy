@@ -1,14 +1,5 @@
 import {
-    compile_for_resident_with_search_limits
-} from compute_core.compiler.resident;
-import {
-    ResidualPolicy,
-    SearchLimits,
-    default_search_limits
-} from compute_core.compiler.executable;
-import { SliceRange } from compute_core.program.operation;
-import { AbstractLayout } from compute_core.backend.layout;
-import {
+    AbstractLayout,
     ComputeError,
     DType,
     Executable,
@@ -18,15 +9,21 @@ import {
     PreparedBackend,
     Program,
     ProgramBuilder,
+    Provider,
+    ResidualPolicy,
+    SearchLimits,
+    SliceRange,
     StateId,
-    Tensor,
     TensorSpec,
     bf16_spec,
     builder,
+    compile_with_provider_with_search_limits,
+    default_search_limits,
     differentiate,
     f32_spec,
     f64_spec,
     i64_spec,
+    tensor_data,
     u32_spec
 } from compute_core.lib;
 
@@ -169,9 +166,9 @@ pub fn dtype_width(value: DType): usize {
     };
 }
 
-pub fn tensor_bytes(value: &const Tensor): List<u8> {
+pub fn tensor_bytes(value: Tensor): List<u8> {
     var result: List<u8> = list<u8>();
-    switch value.data {
+    switch tensor_data(value) {
         .f32(values) => {
             for item in values[..] {
                 append_u32(&result, item as! u32);
@@ -382,7 +379,7 @@ fn add_operation(builder: &ProgramBuilder, node: &const ProgramNodeInput,
     if tag == OpTag.add or tag == OpTag.sub or tag == OpTag.mul or
     tag == OpTag.div or tag == OpTag.eq or tag == OpTag.lt or
     tag == OpTag.gt or tag == OpTag.matmul or tag == OpTag.dot {
-        return try builder.add(
+        return try builder.add_op(
             tag,
             try mapped_id(mapped, try operand(node, 0)),
             try mapped_id(mapped, try operand(node, 1))
@@ -729,7 +726,7 @@ fn level_name(value: CompileOptimizationLevel): string {
 
 pub fn compile_program(options: &const ProgramInput,
     compile_options: &const CompileOptionsInput,
-    backend: &const PreparedBackend
+    provider: &const Provider
 ): CompiledGraph ! ComputeError {
     var source_instruction_by_step: List<usize> = list<usize>();
     var mapped: List<usize> = list<usize>();
@@ -795,10 +792,10 @@ pub fn compile_program(options: &const ProgramInput,
     if settings.optimization_level == CompileOptimizationLevel.disabled {
         selected_goal = OptimizationGoal.baseline;
     }
-    const executable = try compile_for_resident_with_search_limits(
+    const executable = try compile_with_provider_with_search_limits(
         program,
+        provider,
         selected_goal,
-        backend,
         selected_layouts,
         settings.residual_policy,
         settings.search_limits

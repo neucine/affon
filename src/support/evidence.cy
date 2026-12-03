@@ -6,7 +6,7 @@ import {
     ResidualPolicy,
     StepImplementation,
     Task
-} from compute_core.compiler.executable;
+} from compute_core.lib;
 
 fn number(value: usize): json.Value {
     const encoded: json.Number = {
