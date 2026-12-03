@@ -1,4 +1,5 @@
 import { load_llama } from './adapters/llama.ts'
+import { load_aion } from './adapters/aion.ts'
 import { load_apertus } from './adapters/apertus.ts'
 import { load_olmoe } from './adapters/olmoe.ts'
 import { load_whisper, type WhisperOptions } from './adapters/whisper.ts'
@@ -11,7 +12,7 @@ import type { OnnxModelOptions, OnnxClassifier } from './onnx.ts'
 
 /** Native model contracts by supported task; inputs remain domain-specific. */
 export type ModelsByTask = {
-  'text-generation': ReturnType<typeof load_gpt2> | ReturnType<typeof load_llama> | ReturnType<typeof load_apertus> | ReturnType<typeof load_olmoe>
+  'text-generation': ReturnType<typeof load_gpt2> | ReturnType<typeof load_llama> | ReturnType<typeof load_aion> | ReturnType<typeof load_apertus> | ReturnType<typeof load_olmoe>
   'feature-extraction': ReturnType<typeof load_bert>
   'image-classification': ReturnType<typeof load_vit>
 }
@@ -64,6 +65,8 @@ export function load_model(
     return load_gpt2(directory)
   if (options.task === 'text-generation' && config.model_type === 'llama')
     return load_llama(directory)
+  if (options.task === 'text-generation' && config.model_type === 'aion_instruct')
+    return load_aion(directory)
   if (options.task === 'text-generation' && config.model_type === 'apertus')
     return load_apertus(directory)
   if (options.task === 'text-generation' && config.model_type === 'olmoe')

@@ -154,11 +154,20 @@ function splitHFText(text: string, preTokenizer: HFPreTokenizerSpec | null | und
         splitHFByteLevel(part, byte.add_prefix_space, byte.use_regex))
     }
     if (pretokenizers[0]?.type === 'Split') {
-      if (pretokenizers.length !== 2 || pretokenizers[0].behavior !== 'Isolated'
-        || pretokenizers[0].invert === true || !pretokenizers[0].pattern?.Regex
+      if (pretokenizers.length !== 2 || !['Isolated', 'Removed'].includes(pretokenizers[0].behavior ?? '')
+        || (pretokenizers[0].behavior === 'Isolated' && pretokenizers[0].invert === true)
+        || (pretokenizers[0].behavior === 'Removed' && pretokenizers[0].invert !== true)
+        || !pretokenizers[0].pattern?.Regex
         || pretokenizers[1].type !== 'ByteLevel' || pretokenizers[1].use_regex !== false)
         throw new TypeError('Unsupported Split pre_tokenizer sequence')
-      const pattern = new RegExp(pretokenizers[0].pattern.Regex, 'gu')
+      const contractions = "(?i:'s|'t|'re|'ve|'m|'ll|'d)?"
+      const expression = pretokenizers[0].pattern.Regex
+      const transformed = expression.replaceAll(contractions, "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?")
+      if (transformed.includes('(?i:')) throw new TypeError('Unsupported Split regex flag group')
+      const pattern = new RegExp(transformed, 'gu')
+      const byte = pretokenizers[1]
+      if (pretokenizers[0].invert === true)
+        return Array.from(text.matchAll(pattern), match => match[0]).flatMap(part => splitHFByteLevel(part, byte.add_prefix_space, false))
       const parts: string[] = []
       let start = 0
       for (const match of text.matchAll(pattern)) {
@@ -167,7 +176,6 @@ function splitHFText(text: string, preTokenizer: HFPreTokenizerSpec | null | und
         start = match.index + match[0].length
       }
       if (start < text.length) parts.push(text.slice(start))
-      const byte = pretokenizers[1]
       return parts.flatMap(part => splitHFByteLevel(part, byte.add_prefix_space, false))
     }
     let sawByteLevel = false

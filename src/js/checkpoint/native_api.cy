@@ -190,25 +190,25 @@ fn save_native(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         if index != 0 {
             header.push(44);
         }
-        const tensor = compute_host.tensor_for_handle(tensors[index]);
+        const tensor_spec = compute_host.tensor_spec_for_handle(tensors[index]);
         push_json_string(&header, names[index]);
         push_text(&header, ":{\"dtype\":\"");
         push_text(&header, checkpoint_dtype_name(
-            tensor.spec.dtype
+            tensor_spec.dtype
         ));
         push_text(&header, "\",\"shape\":[");
         var dimension_index: usize = 0;
-        while dimension_index < tensor.spec.dimensions.len() {
+        while dimension_index < tensor_spec.dimensions.len() {
             if dimension_index != 0 {
                 header.push(44);
             }
-            push_usize(&header, tensor.spec.dimensions[dimension_index]);
+            push_usize(&header, tensor_spec.dimensions[dimension_index]);
             dimension_index = dimension_index + 1;
         }
         push_text(&header, "],\"data_offsets\":[");
         push_usize(&header, offset);
-        const width = graph.dtype_width(tensor.spec.dtype);
-        const count_value = tensor.spec.element_count() catch (error_code) {
+        const width = graph.dtype_width(tensor_spec.dtype);
+        const count_value = tensor_spec.element_count() catch (error_code) {
             const ignored = error_code;
             return js.type_error(ctx, "checkpoint tensor shape is invalid");
         };
@@ -230,7 +230,12 @@ fn save_native(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     }
     index = 0;
     while index < tensors.len() {
-        const tensor_data = graph.tensor_bytes(compute_host.tensor_for_handle(tensors[index]));
+        const tensor = compute_host.tensor_for_handle(tensors[index])
+        catch (error_code) {
+            const ignored = error_code;
+            return js.type_error(ctx, "checkpoint tensor is not readable");
+        };
+        const tensor_data = graph.tensor_bytes(&tensor);
         for byte in tensor_data[..] {
             output.push(byte);
         }
@@ -439,7 +444,9 @@ fn checkpoint_result(ctx: *c_void, argument_count: c_int,
         return js.type_error(ctx, "checkpoint.load has an invalid header");
     }
     const header_size = header_size_u64 as usize;
-    const header_text = string.from(bytes[8..8 + header_size]);
+    const header_text = string.from(bytes[8..8 + header_size]) catch (code) {
+        return js.type_error(ctx, "checkpoint.load has invalid metadata");
+    };
     const parsed = json.parse(header_text) catch (error_code) {
         const ignored = error_code;
         return js.type_error(ctx, "checkpoint.load has invalid metadata");

@@ -57,34 +57,29 @@ const epochSummary = progress.epochSummary ?? true
 
 type RuntimeMetric = ReturnType<typeof telemetry.metrics>[number]
 
-let previousRuntimeMetrics: RuntimeMetric[] | null = null
-
 function metricValue(metrics: readonly RuntimeMetric[], scope: string, name: string): number | undefined {
   return metrics.find((metric) => metric.scope === scope && metric.name === name)?.value
 }
 
 function formatRuntimeStats(): string {
   const stats = telemetry.metrics()
-  const toMb = (bytes: number | undefined) => bytes === undefined ? 'n/a' : (bytes / (1024 * 1024)).toFixed(1)
-  const deltaMb = (scope: string, name: string) => {
-    const current = metricValue(stats, scope, name)
-    const previous = metricValue(previousRuntimeMetrics ?? [], scope, name)
-    return toMb(current === undefined || previous === undefined ? undefined : current - previous)
+  const values: string[] = []
+  const addMb = (label: string, scope: string, name: string) => {
+    const bytes = metricValue(stats, scope, name)
+    if (bytes !== undefined) values.push(`${label}=${(bytes / (1024 * 1024)).toFixed(1)}`)
   }
-  const liveStorageBytes = metricValue(stats, 'compute.storage', 'live_bytes')
-  const qjsBytes = metricValue(stats, 'runtime.memory', 'qjs_heap_used_bytes')
-  const residentBytes = metricValue(stats, 'runtime.memory', 'resident_bytes')
-  const physicalBytes = metricValue(stats, 'runtime.memory', 'physical_footprint_bytes')
-  const parts = [
-    `storage_live_mb=${toMb(liveStorageBytes)}`,
-    `storage_allocated_since_prev_mb=${deltaMb('compute.storage', 'allocated_bytes_total')}`,
-    `storage_released_since_prev_mb=${deltaMb('compute.storage', 'released_bytes_total')}`,
-    `qjs_used_mb=${toMb(qjsBytes)}`,
-    `resident_mb=${toMb(residentBytes)}`,
-  ]
-  if (physicalBytes !== undefined) parts.push(`phys_mb=${toMb(physicalBytes)}`)
-  previousRuntimeMetrics = stats
-  return parts.join(' ')
+  const addCount = (label: string, scope: string, name: string) => {
+    const count = metricValue(stats, scope, name)
+    if (count !== undefined) values.push(`${label}=${count}`)
+  }
+  addMb('compute_storage_live_mb', 'compute.storage', 'live_bytes')
+  addMb('compute_storage_allocated_total_mb', 'compute.storage', 'allocated_bytes_total')
+  addMb('compute_storage_released_total_mb', 'compute.storage', 'released_bytes_total')
+  addCount('compute_runs_total', 'compute.execution', 'runs_total')
+  addMb('qjs_used_mb', 'runtime.memory', 'qjs_heap_used_bytes')
+  addMb('resident_mb', 'runtime.memory', 'resident_bytes')
+  addMb('resident_peak_mb', 'runtime.memory', 'resident_peak_bytes')
+  return values.join(' ')
 }
 
 console.log('starting training workflow...')

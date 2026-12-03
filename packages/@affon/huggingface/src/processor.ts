@@ -1,4 +1,5 @@
 import { load_smollm2_processor } from './processors/smollm2.ts'
+import { load_aion_processor } from './processors/aion.ts'
 import { load_ast_processor } from './processors/ast.ts'
 import { load_whisper_processor } from './processors/whisper.ts'
 import fs from 'std:fs'
@@ -12,7 +13,7 @@ import type { ModelTask } from './model.ts'
 export type ProcessorsByTask = {
   'automatic-speech-recognition': ReturnType<typeof load_whisper_processor>
   'audio-classification': ReturnType<typeof load_ast_processor>
-  'text-generation': ReturnType<typeof createHFTokenizerFromFile> | ReturnType<typeof load_smollm2_processor>
+  'text-generation': ReturnType<typeof createHFTokenizerFromFile> | ReturnType<typeof load_smollm2_processor> | ReturnType<typeof load_aion_processor>
   'feature-extraction': ReturnType<typeof load_bert_processor>
   'image-classification': {
     process: (rgb: number[][][]) => ReturnType<typeof process_rgb_image>
@@ -36,6 +37,8 @@ export function load_processor(
     return createHFTokenizerFromFile(`${directory}/tokenizer.json`)
   if (config.model_type === 'olmoe' && options.task === 'text-generation')
     return createHFTokenizerFromFile(`${directory}/tokenizer.json`)
+  if (config.model_type === 'aion_instruct' && options.task === 'text-generation')
+    return load_aion_processor(directory)
   if (config.model_type === 'llama' && options.task === 'text-generation')
     return load_smollm2_processor(directory)
   if (config.model_type === 'apertus' && options.task === 'text-generation') {

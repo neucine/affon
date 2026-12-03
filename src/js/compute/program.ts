@@ -365,50 +365,6 @@ function scalarSpec(dtype: ProgramDType): TensorSpec { return freezeSpec(dtype, 
 
 function elementCount(shape: readonly number[]): number { return shape.reduce((product, size) => product * size, 1) }
 
-function tensorValuesFromBytes(bytes: ArrayBuffer, dtype: ProgramDType, shape: readonly number[]): TensorData {
-  if (shape.length === 2 && (dtype === "f32" || dtype === "f64" || dtype === "u32")) {
-    const encoded = dtype === "f32" ? new Float32Array(bytes) : dtype === "f64" ? new Float64Array(bytes) : new Uint32Array(bytes)
-    const columns = shape[1]
-    return Array.from({ length: shape[0] }, (_, row) => Array.from(encoded.subarray(row * columns, (row + 1) * columns)))
-  }
-  if (shape.length === 2 && dtype === "bf16") {
-    const encoded = new Uint16Array(bytes)
-    const widened = new Uint32Array(encoded.length)
-    for (let index = 0; index < encoded.length; index++) widened[index] = encoded[index] << 16
-    const decoded = new Float32Array(widened.buffer)
-    const columns = shape[1]
-    return Array.from({ length: shape[0] }, (_, row) => Array.from(decoded.subarray(row * columns, (row + 1) * columns)))
-  }
-  const count = elementCount(shape)
-  let values: number[]
-  if (dtype === "f32") {
-    values = Array.from(new Float32Array(bytes))
-  } else if (dtype === "f64") {
-    values = Array.from(new Float64Array(bytes))
-  } else if (dtype === "u32") {
-    values = Array.from(new Uint32Array(bytes))
-  } else {
-    const view = new DataView(bytes)
-    if (dtype === "i64") {
-      values = Array.from({ length: count }, (_, index) => Number(view.getBigInt64(index * 8, true)))
-    } else {
-      const encoded = new Uint16Array(bytes)
-      const widened = new Uint32Array(count)
-      for (let index = 0; index < count; index++) widened[index] = encoded[index] << 16
-      values = Array.from(new Float32Array(widened.buffer))
-    }
-  }
-  const nest = (depth: number, cursor: { value: number }): TensorData => {
-    if (depth === shape.length) return values[cursor.value++]
-    if (depth === shape.length - 1) {
-      const start = cursor.value
-      cursor.value += shape[depth]
-      return values.slice(start, cursor.value)
-    }
-    return Array.from({ length: shape[depth] }, () => nest(depth + 1, cursor))
-  }
-  return nest(0, { value: 0 })
-}
 const MAX_ARRAY_TENSOR_ENTRIES = 262144
 const LARGE_ARRAY_WARNING_ELEMENTS = 16384
 let warnedLargeArrayInput = false
@@ -2006,11 +1962,6 @@ export class Session {
       const dtype = tensor.dtype
       const shape = tensor.shape
       if (typeof nativeToBytes !== "function" || !dtype || !Array.isArray(shape)) throw new TypeError("Session can only adopt a Tensor")
-      const toArray = function (this: object): TensorData {
-        const bytes = nativeToBytes.call(this)
-        if (!(bytes instanceof ArrayBuffer)) throw new TypeError("Tensor.to_bytes() must return an ArrayBuffer")
-        return tensorValuesFromBytes(bytes, dtype, shape)
-      }
       const dispose = function (this: object) {
         if (disposedTensors.has(this)) return
         disposedTensors.add(this)
@@ -2020,7 +1971,6 @@ export class Session {
       Object.defineProperties(tensor, {
         disposed: { get: function (this: object) { return disposedTensors.has(this) }, enumerable: true },
         dispose: { value: dispose },
-        to_array: { value: toArray },
         [Symbol.dispose]: { value: dispose },
       })
       tensorOwners.set(tensor, this)

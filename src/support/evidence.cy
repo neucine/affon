@@ -27,7 +27,7 @@ fn string_value(value: string): json.Value {
 }
 
 fn null_value(): json.Value {
-    const result: json.Value = .null_value;
+    const result: json.Value = .null;
     return result;
 }
 
@@ -130,8 +130,8 @@ pub fn operation_name(tag: compute.OpTag): string {
 
 fn physical_implementation(node: &const Task): string {
     return switch node.action {
-        .instruction(selected) => string.from(selected.implementation_id[..]);
-        .conversion(selected) => string.from(selected.implementation_id[..]);
+        .instruction(selected) => string.from(selected.implementation_id[..]) catch (code) { panic("invalid implementation ID"); };
+        .conversion(selected) => string.from(selected.implementation_id[..]) catch (code) { panic("invalid implementation ID"); };
     };
 }
 
@@ -141,7 +141,7 @@ fn backend_implementation(node: &const Task, backend: string): string {
         return implementation;
     }
     if implementation.starts_with("cpu_") {
-        const suffix = string.from(implementation.bytes()[4..]);
+        const suffix = string.from(implementation.bytes()[4..]) catch (code) { panic("invalid implementation ID"); };
         return $"{backend}_{suffix}";
     }
     return $"{backend}_{implementation}";

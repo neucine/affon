@@ -2,9 +2,10 @@
 
 Experimental Hugging Face integration for native Affon inference. This package
 owns HF configuration interpretation, weight mapping, model/task dispatch, and
-processor integration. Native GPT-2, Llama, Apertus, OLMoE, BERT, and ViT Program definitions are
-owned by `@affon/models`. These adapters map HF configuration and checkpoint tensors into
-the model constructors; processors and checkpoint validation remain here.
+processor integration. Native GPT-2, Llama, Aion Instruct, Apertus, OLMoE,
+BERT, and ViT Program definitions are owned by `@affon/models`. These adapters
+map HF configuration and checkpoint tensors into the model constructors;
+processors and checkpoint validation remain here.
 
 Native checkpoint adapters live in `src/adapters/`. The shared
 `encoder-checkpoint.ts` validates and converts checkpoint tensors; it
@@ -70,6 +71,32 @@ corruption; they are computed locally, not publisher signatures. Private/gated
 repositories, branch/tag resolution, resumable downloads, timeouts/retries, and Windows portability remain future work. No tokens are read or sent.
 
 ## Local model loading
+
+### Aion Instruct
+
+The native Aion adapter accepts `microsoft/Aion-1.0-Instruct-2.3B` (revision
+`28902cbfd9f4e0347d6c853aa1301f5d559b2fc0`) with
+`task: 'text-generation'`. It handles the checkpoint's wider attention heads,
+query and key normalization, full and sliding attention, and the two rotary
+position settings. The processor provides `encode_chat(messages, currentDate)`;
+pass a `YYYY-MM-DD` date for repeatable prompts. For example:
+
+```ts
+import { load_model, load_processor } from '@affon/huggingface'
+
+const processor = load_processor('/models/aion', { task: 'text-generation' })
+const ids = processor.encode_chat([{ role: 'user', content: 'Hello.' }], '2026-11-21')
+const model = load_model('/models/aion', { task: 'text-generation' })
+const source = model.forward(ids.length)
+```
+
+The directory needs `config.json`, `tokenizer.json`, `tokenizer_config.json`, and
+`model.safetensors`. To check a downloaded snapshot without running the full
+model, set `AFFON_AION_DIR` and run
+`affon packages/@affon/huggingface/test/aion-local.ts` from the repository root.
+The small fixture under `test/fixtures/aion/` compares logits and cached
+decoding with Hugging Face Transformers. Full model execution is memory heavy;
+it has not been verified on a 16 GB Mac.
 
 ```ts
 import { load_model, load_bert_processor } from '@affon/huggingface'
