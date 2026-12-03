@@ -15,3 +15,5 @@ Older coverage inputs and model profiling tools are in [`benchmark/`](benchmark/
 Standalone CUDA and peer validation scripts from earlier investigations are in [`checks/`](checks/). They are not needed for the active parity runner. CUDA checks require a CUDA-enabled PyTorch environment.
 
 The old multi-file batch comparator and report generator are `regression.py` and `report.py` here. The current runner writes one `result.json` per case and does its own baseline comparison.
+
+The retained case lists are in [`catalogs/`](catalogs/README.md). They are still used by parity tests and saved-evidence audits, so they stay in Affon.

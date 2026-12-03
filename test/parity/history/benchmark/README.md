@@ -20,7 +20,7 @@ including authored, imported ONNX, and native model-family Programs. The
 in-process Compute Core Cyna path now replaces both that survey and its old
 fallback route.
 
-The [workload coverage facility](WORKLOAD-COVERAGE.md) generates a matrix from
+The [retained workload coverage record](https://github.com/neucine/daydream/blob/main/projects/affon/docs/investigations/2026-12-04-retained-workload-coverage.md) generates a matrix from
 the canonical operation and dtype vocabulary, then maps existing diagnostics
 to it. Run `python3 tools/coverage-matrix.py` for the candidate matrix and
 `python3 tools/workload-coverage.py` for the smaller diagnostic-link inventory.

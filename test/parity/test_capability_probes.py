@@ -12,7 +12,7 @@ spec.loader.exec_module(probes)
 
 class CapabilityProbeTest(unittest.TestCase):
     def test_cuda_batch_catalog_is_subset_of_full_catalog(self):
-        path = ROOT / "test/parity/cases/catalogs/cuda-first-256.json"
+        path = ROOT / "test/parity/history/catalogs/cuda-first-256.json"
         batch = json.loads(path.read_text())
         full = json.loads((ROOT / "test/parity/history/benchmark/capability-probes.json").read_text())
         self.assertEqual(len(batch["cases"]), 256)
