@@ -31,7 +31,7 @@ python3 test/parity/run.py \
   --output-dir .tmp/parity-add-smoke-NEW-RUN
 ```
 
-Omit `--cell` to run the full list. This historical catalog mode retains its multi-file report layout. The case list is a snapshot, not a second source to edit when adding a new case. Historical catalogs and reports remain available through the [artifact index](../benchmark/results/PARITY-INDEX.md).
+Omit `--cell` to run the full list. Each selected case writes the same `result.json` as `--case`, under a directory named by its case ID. A small `index.json` lists the results and pass status. Use a prior batch directory with `--baseline` to compare matching case paths. The case list is a snapshot, not a second source to edit when adding a new case. Historical catalogs and reports remain available through the [artifact index](../benchmark/results/PARITY-INDEX.md).
 
 Checks that inspect retained batches live in [`history/`](history/README.md). They are separate from the active tests, so a fresh checkout can run the command below without downloading old evidence.
 

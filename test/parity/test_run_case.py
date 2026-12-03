@@ -112,6 +112,37 @@ class RunCaseTest(unittest.TestCase):
             self.assertFalse(result['passed'])
             self.assertEqual(result['timing']['operator_peer']['status'], 'skipped')
 
+    def test_catalog_uses_one_result_per_case_and_continues_after_failure(self):
+        case = json.loads((ROOT / 'test/parity/cases/cpu-add-small.json').read_text())
+        second = {**case, 'id': 'cpu/f32/add/second_dense'}
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            catalog = base / 'catalog.json'
+            catalog.write_text(json.dumps({'schema_version': 1,
+                                           'suite': 'affon_capability_probes',
+                                           'cases': [case, second]}))
+            binary = base / 'affon'
+            binary.write_bytes(b'binary')
+            args = SimpleNamespace(case=None, catalog=catalog, cell=[], binary=binary,
+                                   output_dir=base / 'batch', iterations=2, samples=3,
+                                   rounds=2, baseline=None, timing_factor=1.5)
+            def fake_run(args, selected, destination, baseline):
+                result = {'passed': selected['id'] == case['id']}
+                (destination / 'result.json').write_text(json.dumps(result))
+                return result
+            with patch.object(runner, 'run_one', side_effect=fake_run) as calls:
+                with self.assertRaises(SystemExit) as stopped:
+                    runner.run(args)
+            self.assertEqual(stopped.exception.code, 1)
+            index = json.loads((base / 'batch/index.json').read_text())
+            self.assertEqual(len(index['cases']), 2)
+            self.assertEqual(index['cases'][0]['result'],
+                             'cpu/f32/add/small_dense/result.json')
+            self.assertEqual(index['cases'][1]['passed'], False)
+            self.assertEqual(calls.call_count, 2)
+            self.assertEqual(sorted(p.name for p in (base / 'batch').iterdir()),
+                             ['cpu', 'index.json'])
+
     def test_changed_peer_version_prevents_timing_comparison(self):
         previous = {'case_sha256': 'same', 'target': 'host', 'peer_engine': 'pytorch',
                     'peer_version': '2.0', 'measurement': {}, 'passed': True,

@@ -4,7 +4,7 @@ The public workflow is **case → run → result**. One hand-written JSON case c
 
 ## A case
 
-A case is one concrete thing to check. Its ID is stable, and its dimensions are recorded in each new run's `manifest.json` under `axes`.
+A case is one concrete thing to check. Its ID is stable, and its dimensions are derived from its ID and case definition.
 
 | Dimension | Definition | Part of identity? |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ A run records its target machine, software and binary identity, selected cases, 
 2. **Operator:** matched Affon and PyTorch correctness plus repeated timing.
 3. **Program:** a specified composition, with its own correctness and repeated timing.
 
-Active single-case runs save one `result.json`: the case and its hash, target and binary identity, numerical result, raw operator and Program peer reports with Affon and peer timing samples, and an optional baseline comparison. A numerical failure skips timing and still saves the file. Historical catalog runs retain `manifest.json`, `capability.json`, `operator_peer/`, `program_peer/`, and `report.md` because saved links and hashes refer to them.
+Active runs save one `result.json` per case: the case and its hash, target and binary identity, numerical result, raw operator and Program peer reports with Affon and peer timing samples, and an optional baseline comparison. A numerical failure skips timing and still saves the file. Catalog runs place these results under case-ID paths and write a short `index.json`. Previously saved historical reports keep their older layout and links.
 
 A check status is an **outcome**, not a case dimension. Run outcomes include passed, incorrect, and error. Coverage reporting separately classifies a planned cell as supported, unsupported, not applicable, or unknown. A passing timing check records samples; it does not accept a performance baseline.
 
