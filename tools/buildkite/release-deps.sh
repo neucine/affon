@@ -21,7 +21,7 @@ check_current_pin() {
 if [ "${1:-}" = --check-pins ]; then
   result=0
   check_current_pin hao main "$hao_pin" || result=1
-  check_current_pin compute-core main "$compute_pin" || result=1
+  check_current_pin tensor main "$compute_pin" || result=1
   exit "$result"
 fi
 task_id="${BUILDKITE_JOB_ID:-local-$$}"
@@ -70,7 +70,7 @@ clone_pinned() {
 
 export AFFON_SITE_HAO_REF="$hao_pin"
 clone_pinned hao "$hao_pin" hao
-clone_pinned compute-core "$compute_pin" compute-core
+clone_pinned tensor "$compute_pin" compute-core
 
 # Hao's Cyna manifests link the transpiler from its checkout-local target path.
 # Keep Cargo's output there so the pinned dependency layout works in CI.
