@@ -9,7 +9,8 @@ isolation profile is only a test build and is never uploaded as a release asset.
 
 The release helper selects the matching platform manifest before building,
 regardless of a developer's last local test profile. All three release jobs
-must use a Cyna compiler with the opaque Tensor ABI (`tensor-abi = "1"`).
+must use a Cyna compiler with the opaque Tensor ABI (`tensor-abi = "1"`)
+and support for package-root imports such as `import tensor as t;`.
 
 ## Prepare a release
 

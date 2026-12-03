@@ -1,5 +1,5 @@
-import compute_core.lib as compute;
-import { DType } from compute_core.lib;
+import tensor as compute;
+import { DType } from tensor;
 import std.fs;
 import std.json;
 import hao.js;

@@ -1,6 +1,6 @@
-import { ComputeError } from compute_core.lib;
-import compute_core.lib as compute;
-import compute_core_metal.metal;
+import { ComputeError } from tensor;
+import tensor as compute;
+import tensor_metal.metal;
 
 pub fn provider_for_device(device: string, ordinal: u32
 ): compute.Provider ! ComputeError {

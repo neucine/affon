@@ -1,4 +1,4 @@
-import compute_core.lib as compute;
+import tensor as compute;
 import {
     ComputeError,
     DeviceKind,
@@ -9,7 +9,7 @@ import {
     SliceRange,
     default_search_limits,
     error_name
-} from compute_core.lib;
+} from tensor;
 import affon_provider.provider as platform_provider;
 import { env_get } from std.process;
 import { Metric, MetricKind, MetricUnit } from std.telemetry;

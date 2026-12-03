@@ -23,7 +23,7 @@ compiler/runtime controls and extension rules, then consult the
 [Quantized Inference](./quantized-inference.md) documents the affine packed-weight
 operation, native CPU/Metal implementations, and benchmark protocol.
 
-[Compute Core integration](./compute-core-integration.md) describes the
+[Tensor package integration](./compute-core-integration.md) describes the
 in-process runtime, build command, and execution evidence.
 
 

@@ -1,12 +1,12 @@
 import std.json;
-import compute_core.lib as compute;
+import tensor as compute;
 import {
     PhysicalExecutionClass,
     PhysicalValueOrigin,
     ResidualPolicy,
     StepImplementation,
     Task
-} from compute_core.lib;
+} from tensor;
 
 fn number(value: usize): json.Value {
     const encoded: json.Number = {

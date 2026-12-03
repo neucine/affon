@@ -1,6 +1,7 @@
-# Compute Core integration
+# Tensor package integration
 
-Affon imports the sibling Compute Core and Hao packages directly. Build the
+Affon imports the sibling `tensor` and Hao packages directly. The source
+checkout is still located at `../compute-core` during this rename. Build the
 runtime from the repository root:
 
 ```sh
@@ -10,12 +11,12 @@ cyna build . --build default --output build/affon
 
 Hao hosts the TypeScript modules in its embedded QuickJS runtime. Affon
 registers its native compute and checkpoint modules with that runtime, and
-TypeScript calls those registered functions directly. Compute Core owns
+TypeScript calls those registered functions directly. The `tensor` package owns
 compilation, execution, tensor storage, and selected-plan evidence in the same
 process. Compiled Programs remain owned by their Affon executable and are reused
 across runs.
 
-Sessions execute through Compute Core on CPU, Metal, or CUDA. `new Session()`
+Sessions execute through `tensor` on CPU, Metal, or CUDA. `new Session()`
 uses `auto`: it checks packaged providers in Metal, CUDA, CPU order and chooses
 one before compilation. `session.device` is the chosen target;
 `session.targetPolicy` and `session.selectionReason` explain the choice.
@@ -30,7 +31,7 @@ Metal or CUDA runtimes fail explicitly. There is no alternate runtime routing or
 Zig fallback.
 
 Runtime evidence (schema 11) names the device as `cpu`, `metal`, or `cuda`.
-Compilation explanations (schema 3) identify `compute_core` as the execution and
+Compilation explanations (schema 3) retain `compute_core` as the execution and
 plan backend, while selected physical-node evidence names the device-specific
 implementation such as `metal_matmul` or `cuda_matmul`. Selected semantic steps,
 physical nodes, residual decisions, selection comparisons, and search evidence

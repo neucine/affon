@@ -25,7 +25,7 @@ import {
     i64_spec,
     tensor_data,
     u32_spec
-} from compute_core.lib;
+} from tensor;
 
 pub enum ProgramKind: i32 {
     authored = 0,
