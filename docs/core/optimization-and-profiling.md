@@ -1,3 +1,5 @@
+> The model profiling recipes below are retained historical measurements. Their one-off scripts are in the daydream Affon archive and are not part of the current Affon checkout.
+
 # Optimization, Profiling, and Evidence
 
 AFFON keeps optimization decisions, runtime measurement, and policy changes
@@ -62,7 +64,7 @@ store per element. On a `[128,512]` f32 CUDA tensor, `to_bytes()` stayed near
 0.05 ms while nested conversion fell from about 1.05 ms to 0.38 ms. Measure
 `to_bytes()` and `to_array()` separately before attributing a parity gap to the
 device copy. The retained split profile and reproduction script are in the
-[full readback batch](../../test/benchmark/results/parity-cuda-readback-full2-2026-11-10/README.md).
+full readback batch (`affon-evidence/parity-cuda-readback-full2-2026-11-10/README.md`).
 
 On CUDA, `telemetry: { profilerMarkers: true }` adds NVTX ranges around each
 backend invocation. Each range names its run, executable, physical step, and
@@ -274,7 +276,7 @@ forward/backward plus AdamW update. The Python orchestrator collects telemetry,
 invokes Nsight by default, exports SQLite, correlates kernel and API activity,
 and validates the composite identities, submission counts, kernel-count
 semantics, and selected outer trace. See
-[`test/benchmark/training/README.md`](../../test/benchmark/training/README.md)
+[`test/benchmark/training/README.md`](https://github.com/neucine/daydream/blob/main/projects/affon/archives/2026-12-04/parity-history/benchmark/training/README.md)
 for backend, Nsight, and buffer controls.
 
 The validated CUDA r6 capture distinguishes the two evidence classes:

@@ -25,21 +25,23 @@ Use a fresh output directory for each run. It contains one `result.json` with th
 
 To compare with an earlier run on the same target, add `--baseline PATH/TO/EARLIER-RUN`. The comparison is saved in the new `result.json`. It compares timing only when the target, case definition, peer version, and measurement settings match. Timing suspects are reported; correctness failures fail the command. Review a baseline before using it. The runner never changes the baseline.
 
-## Run an existing case list
+## Run a list of cases
 
-The 140 retained case lists live in `history/catalogs/`. New cases can be saved wherever you keep test inputs. The lists cover earlier parity work; they are snapshots, not separate timing definitions. They remain runnable without regenerating them:
+A list file contains the same case objects under `cases`. The runner selects the file type from its contents. For example:
 
-```sh
-python3 test/parity/run.py \
-  test/parity/history/catalogs/metal-regression-smoke.json \
-  --cell metal/f32/add/small_dense \
-  --binary build/affon \
-  --output-dir .tmp/parity-add-smoke-NEW-RUN
+```json
+{"schema_version":1,"suite":"affon_capability_probes","cases":[{"id":"cpu/f32/add/small_dense","op":"add","dtype":"f32","shape":[2,4],"layout":"dense"}]}
 ```
 
-Omit `--cell` to run the full list. Each selected case writes the same `result.json` as a single case, under a directory named by its case ID. A small `index.json` lists the results and pass status. Use a prior batch directory with `--baseline` to compare matching case paths. The case list is a snapshot, not a second source to edit when adding a new case. Historical catalogs and reports remain available through the [artifact index](history/benchmark/results/PARITY-INDEX.md).
+Save this as `.tmp/my-cases.json`, then run:
 
-Checks that inspect retained batches live in [`history/`](history/README.md). They are separate from the active tests, so a fresh checkout can run the command below without downloading old evidence.
+```sh
+python3 test/parity/run.py .tmp/my-cases.json \
+  --binary build/affon-cpu \
+  --output-dir .tmp/parity-list-NEW-RUN
+```
+
+Use `--cell ID` to select one or more exact case IDs. Each selected case writes the same `result.json` as a single case, under a directory named by its ID. `index.json` lists the results. A prior batch directory passed with `--baseline` compares matching case paths.
 
 ## Extend an operation
 
@@ -48,7 +50,3 @@ If an operation needs a new input shape, layout, or argument, extend the Affon w
 ```sh
 python3 -m unittest discover -s test/parity -p 'test_*.py'
 ```
-
-## Older benchmark material
-
-The former `test/benchmark` tree and standalone reference checks are under [`history/benchmark/`](history/benchmark/README.md). It holds earlier coverage inputs, model profiling scripts, and links to retained evidence. `test/benchmark` and `test/parity/catalogs` are compatibility links for old commands and report paths; new operator and Program parity runs use this directory and `run.py`. The retained case lists are under `history/catalogs/`. Older engineering records are in [daydream](https://github.com/neucine/daydream/tree/main/projects/affon/docs/investigations).

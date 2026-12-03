@@ -38,12 +38,6 @@ def operation_family(operation, regime_group=None):
     return regime_group
 
 
-def families():
-    policy = json.loads((ROOT / 'test/parity/history/benchmark/coverage-policy.json').read_text())
-    return {operation: operation_family(operation, group)
-            for operation, group in policy['op_regime'].items()}
-
-
 def layout_of(case):
     parts = case['id'].split('/')[3:]
     words = '_'.join(parts).split('_')

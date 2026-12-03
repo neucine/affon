@@ -39,7 +39,7 @@ AFFON_DEVICE=metal AFFON_HF_CACHE="$PWD/apps/hf-inference/artifacts/hf-cache" \
 - [Serving and browser UI](src/serve/README.md)
 - [Core inference](src/inference/README.md)
 - [Audits and reference generation](audit/README.md)
-- [Performance benchmarks](../../test/benchmark/hf-inference/README.md)
+- Historical performance experiments are in the [daydream archive](https://github.com/neucine/daydream/tree/main/projects/affon/archives/2026-12-04/parity-history/benchmark/hf-inference).
 - [ONNX graph-import experiment](onnx/README.md)
 
 ```sh

@@ -3,7 +3,7 @@ steps:
 
   - label: ":mag: Check pinned release dependencies"
     key: merged-dependency-pins
-    command: bash tools/buildkite/release-deps.sh --check-pins
+    command: bash .buildkite/scripts/release-deps.sh --check-pins
     agents:
       queue: macos-local
     secrets:
@@ -13,7 +13,7 @@ steps:
 
   - label: ":mac: Verify macOS release"
     key: merged-macos
-    command: tools/buildkite/release-build.sh darwin-arm64
+    command: .buildkite/scripts/release-build.sh darwin-arm64
     agents:
       queue: macos-local
     secrets:
@@ -21,7 +21,7 @@ steps:
 
   - label: ":linux: Verify Linux release"
     key: merged-linux
-    command: tools/buildkite/release-build.sh linux-x64
+    command: .buildkite/scripts/release-build.sh linux-x64
     agents:
       queue: linux-local-gpu
     secrets:
@@ -29,7 +29,7 @@ steps:
 
   - label: ":windows: Verify Windows release"
     key: merged-windows
-    command: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/buildkite/windows-release.ps1
+    command: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .buildkite/scripts/windows-release.ps1
     agents:
       queue: windows-local
     secrets:
@@ -39,7 +39,7 @@ steps:
 
   - label: ":package: Check release archives"
     key: merged-collect
-    command: python3 tools/buildkite/ci.py collect merged
+    command: python3 .buildkite/scripts/ci.py collect merged
     agents:
       queue: macos-local
 
@@ -49,7 +49,7 @@ steps:
 
   - label: ":rocket: Publish Affon release"
     key: release-publish
-    command: tools/buildkite/release-publish.sh
+    command: .buildkite/scripts/release-publish.sh
     agents:
       queue: macos-local
     secrets:

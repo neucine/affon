@@ -154,8 +154,8 @@ Two compute gaps remain and are not kernel-reuse failures:
 
 ## Raw evidence
 
-- Metal sweep: `test/benchmark/results/parity-metal-full-2026-11-26-final2/`.
-- CUDA sweep: `test/benchmark/results/parity-cuda-full-2026-11-26-final2/`.
+- Metal sweep: `affon-evidence/parity-metal-full-2026-11-26-final2/`.
+- CUDA sweep: `affon-evidence/parity-cuda-full-2026-11-26-final2/`.
 - Each sweep directory keeps `capability.json`, `manifest.json`, per-cell numerical checkpoints under `numerical/`, and per-cell peer reports under `operator_peer/` and `program_peer/`.
 
 ## Scope notes

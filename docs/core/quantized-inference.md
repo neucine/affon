@@ -1,3 +1,5 @@
+> The benchmark commands and results in this page are retained historical measurements. Their one-off scripts are in the daydream Affon archive and are not part of the current Affon checkout.
+
 # Quantized inference: affine packed weights
 
 Status: first native implementation, 2026-10-16. `affon:ops.quantized_matmul`
@@ -217,7 +219,7 @@ shift logic, uses deterministic synthetic inputs, and tests CPU and Metal with
 directory. It does not modify or copy the model into the repository.
 
 ```sh
-python3 tools/test-quantized-checkpoint.py /path/to/model.safetensors
+python3 tools/history/test-quantized-checkpoint.py /path/to/model.safetensors
 ```
 
 This establishes sampled affine-format parity, not a full model comparison or
@@ -286,7 +288,7 @@ clearly; full dequantization should require an explicit caller choice.
 These measurements predate later profiling changes. The benchmark harness below
 is available for readers who want to repeat the comparison.
 
-The repeatable harness is `tools/benchmark-quantized-mlx.py`, using
+The repeatable harness is `tools/history/benchmark-quantized-mlx.py`, using
 `test/benchmark/quantized/quantized-metal.ts`. It compares resident synthetic weights with
 identical packing and values, N=2048, K=1024, group_size=64, 4/8 bits,
 F32 inputs, BF16 parameters, and F32 outputs. Affon uses Cyna release mode;
@@ -332,7 +334,7 @@ saved in `test/benchmark/results/quantized-metal-vs-mlx-m4.json`.
 python3 -m venv /tmp/affon-mlx-bench
 /tmp/affon-mlx-bench/bin/pip install mlx==0.32.4 numpy==2.5.4
 cyna build .
-/tmp/affon-mlx-bench/bin/python tools/benchmark-quantized-mlx.py
+/tmp/affon-mlx-bench/bin/python tools/history/benchmark-quantized-mlx.py
 ```
 
 The comparison uses synthetic resident weights with the checkpoint's

@@ -40,7 +40,9 @@ class RunCaseTest(unittest.TestCase):
             path.write_text(json.dumps([{'id': 'metal/f32/add/small_dense'}]))
             with self.assertRaisesRegex(ValueError, 'one JSON object'):
                 runner.selected_cases(SimpleNamespace(case=path, catalog=None, cell=[]), probes)
-            catalog = ROOT / 'test/parity/history/catalogs/metal-regression-smoke.json'
+            catalog = Path(directory) / 'catalog.json'
+            catalog.write_text(json.dumps({'schema_version': 1, 'suite': 'affon_capability_probes',
+                                           'cases': [json.loads(self.case_file('metal').read_text())]}))
             with self.assertRaisesRegex(ValueError, 'absent from input'):
                 runner.selected_cases(SimpleNamespace(case=None, catalog=catalog, cell=['metal/f32/nope/small']), probes)
 
