@@ -1,8 +1,15 @@
 # Affon CI and releases
 
 The [Affon Buildkite pipeline](https://buildkite.com/neucine/affon-ci) runs a short
-Mac check for ordinary branch and pull request commits. Release builds use the
-Mac and the GPU Linux runner on `pc`.
+Mac check for ordinary branch and pull request commits. Release builds produce
+one archive each for macOS arm64, Linux x64, and Windows x64. The macOS binary
+contains CPU and Metal providers; Linux contains CPU and CUDA; Windows contains
+CPU. CUDA runtime libraries are loaded when the Linux host has them. The CPU
+isolation profile is only a test build and is never uploaded as a release asset.
+
+The release helper selects the matching platform manifest before building,
+regardless of a developer's last local test profile. All three release jobs
+must use a Cyna compiler with the opaque Tensor ABI (`tensor-abi = "1"`).
 
 ## Prepare a release
 

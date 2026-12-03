@@ -86,12 +86,12 @@ declare module "affon:core/native" {
     dispose(): void;
   }
 
-  interface NativeSession { dispose(): void }
+  interface NativeSession { readonly device: "cpu" | "metal" | "cuda" | `cuda:${number}`; readonly selectionReason: string; dispose(): void }
   interface NativeExecutable { dispose(): void }
 
   const native: {
-    defaultDevice(): "cpu" | "metal" | "cuda";
-    createSession(device: "cpu" | "metal" | "cuda" | `cuda:${number}`, options?: NativeSessionOptions): NativeSession;
+    defaultDevice(): "auto" | "cpu" | "metal" | "cuda";
+    createSession(device: "auto" | "cpu" | "metal" | "cuda" | `cuda:${number}`, options?: NativeSessionOptions): NativeSession;
     sessionTensor(session: NativeSession, values: unknown, dtype: "bf16" | "f32" | "f64" | "u32" | "i64", shape?: readonly number[]): NativeTensor;
     sessionTensorBytes(session: NativeSession, bytes: ArrayBuffer, dtype: "bf16" | "f32" | "f64" | "u32" | "i64", shape: readonly number[]): NativeTensor;
     sessionTensorCopy(session: NativeSession, source: unknown): NativeTensor | undefined;

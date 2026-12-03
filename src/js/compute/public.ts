@@ -10,6 +10,7 @@ export {
 
 export type {
   Device,
+  TargetPolicy,
   OptimizationLevel,
   NumericalPolicy,
   OptimizationGoal,

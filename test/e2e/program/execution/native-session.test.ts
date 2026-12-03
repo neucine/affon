@@ -3,6 +3,39 @@ import { describe, expect, test } from "std:test"
 import { add, cross_entropy, dense_cross_entropy, div, dot, embedding, gather, gelu, index_select, log_softmax_nll, matmul, mul, neg, permute, quantized_matmul, reduce_to_shape, reshape, scatter_add, sin, slice, squeeze, sub, sum, topk, transpose, unsqueeze } from "affon:ops"
 import { Session, Tensor, program } from "affon:core"
 
+describe("Session target selection", () => {
+  test("keeps explicit CPU and unavailable accelerator requests terminal", () => {
+    const cpu = new Session({ device: "cpu" })
+    expect(cpu.device).toBe("cpu")
+    expect(cpu.targetPolicy).toBe("cpu")
+    expect(cpu.selectionReason).toBe("explicit request")
+    cpu.dispose()
+    expect(() => new Session({ device: "cuda:4294967295" })).toThrow("backend unavailable")
+  })
+
+  test("selects once before compilation and records its reason", () => {
+    const session = new Session({ telemetry: { captureRecords: 8 } })
+    expect(session.targetPolicy).toBe("auto")
+    expect(["cpu", "metal", "cuda"].includes(session.device)).toBe(true)
+    expect(session.selectionReason).toBe({
+      cpu: "no accelerator provider available",
+      metal: "Metal provider available",
+      cuda: "CUDA provider available",
+    }[session.device])
+    const source = program("auto_target", p => add(p.argument("x", Tensor.f32([2])), p.argument("y", Tensor.f32([2]))))
+    const executable = session.compile(source)
+    const x = session.tensor([1, 2])
+    const y = session.tensor([3, 4])
+    const result = executable.run({ x, y }) as any
+    expect(result.to_array()).toEqual([4, 6])
+    const evidence = session.runtimeEvidence(executable) as any
+    expect(evidence.selected_target).toBe(session.device)
+    expect(evidence.target_policy).toBe("auto")
+    expect(evidence.selection_reason).toBe(session.selectionReason)
+    result.dispose(); x.dispose(); y.dispose(); executable.dispose(); session.dispose()
+  })
+})
+
 
 describe("public CPU Session execution", () => {
   test("rejects the removed telemetry alias", () => {

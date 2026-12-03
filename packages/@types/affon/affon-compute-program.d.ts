@@ -11,6 +11,7 @@ declare module "affon:core" {
   export type ProgramDType = "bf16" | "f32" | "f64" | "u32" | "i64";
   /** Compute device selected when a Session is created. */
   export type Device = "cpu" | "metal" | "cuda" | `cuda:${number}`;
+  export type TargetPolicy = "auto" | Device;
   export type OptimizationLevel = "none" | "safe";
   export type NumericalPolicy = "exact_only" | "backend_equivalent" | "approximate";
   export type OptimizationGoal = "balanced" | "latency" | "throughput" | "memory";
@@ -51,7 +52,7 @@ declare module "affon:core" {
     captureRecords: number | null;
   }>;
   export type SessionOptions = Readonly<{
-    device?: Device;
+    device?: TargetPolicy;
     determinism?: "strict" | "allow_nondeterministic";
     telemetry?: false | TelemetryOptions;
   }>;
@@ -340,6 +341,8 @@ declare module "affon:core" {
     constructor(options?: SessionOptions);
     /** Device used for all tensors and executions owned by this Session. */
     readonly device: Device;
+    readonly targetPolicy: TargetPolicy;
+    readonly selectionReason: string;
     readonly determinism: "strict" | "allow_nondeterministic";
     readonly telemetry: false | SessionTelemetry;
     readonly disposed: boolean;

@@ -127,6 +127,14 @@ cyna_build_config() {
   esac
 }
 
+select_platform_manifest() {
+  case "$(host_os)" in
+    darwin) run "$ROOT/scripts/configure-provider.sh" macos ;;
+    linux) run "$ROOT/scripts/configure-provider.sh" linux ;;
+    windows) run "$ROOT/scripts/configure-provider.sh" windows ;;
+  esac
+}
+
 asset_stem() {
   printf 'affon-%s-%s\n' "$(release_tag)" "$(release_platform)"
 }
@@ -218,6 +226,7 @@ run_checks() {
   [ "$(release_tag)" = "v$(version_string)" ] || fail "release tag must match the Cyna host version"
   require_install_script
 
+  select_platform_manifest
   run "$CYNA_BIN" build "$ROOT" --build "$(cyna_build_config)"
   assert_checkout_binary
 
@@ -244,6 +253,7 @@ build_artifacts() {
   binary_source="$(checkout_binary)"
   binary_asset="$DIST_DIR/$(binary_asset_name)"
 
+  select_platform_manifest
   run "$CYNA_BIN" build "$ROOT" --build "$(cyna_build_config)"
   assert_checkout_binary
 

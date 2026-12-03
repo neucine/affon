@@ -5,6 +5,7 @@ import { compileOptionsKey, nativeCompileOptions, nativeProgram, nativeSessionOp
 
 export type ProgramDType = "bf16" | "f32" | "f64" | "u32" | "i64"
 export type Device = "cpu" | "metal" | "cuda" | `cuda:${number}`
+export type TargetPolicy = "auto" | Device
 export type OptimizationLevel = "none" | "safe"
 export type NumericalPolicy = "exact_only" | "backend_equivalent" | "approximate"
 export type OptimizationGoal = "balanced" | "latency" | "throughput" | "memory"
@@ -45,7 +46,7 @@ export type SessionTelemetry = Readonly<{
   captureRecords: number | null
 }>
 export type SessionOptions = Readonly<{
-  device?: Device
+  device?: TargetPolicy
   determinism?: "strict" | "allow_nondeterministic"
   telemetry?: false | TelemetryOptions
 }>
@@ -1773,6 +1774,8 @@ export class Executable<Out extends FormalTensor | readonly FormalTensor[] = For
 
 export class Session {
   readonly device: Device
+  readonly targetPolicy: TargetPolicy
+  readonly selectionReason: string
   readonly determinism: "strict" | "allow_nondeterministic"
   readonly telemetry: false | SessionTelemetry
   readonly #cache = new Map<Program, Map<string, Executable<any>>>()
@@ -1782,11 +1785,13 @@ export class Session {
   #disposed = false
 
   constructor(options: SessionOptions = {}) {
-    this.device = options.device ?? "cpu"
+    this.targetPolicy = options.device ?? "auto"
     const normalized = normalizedSessionOptions(options) as any
     this.determinism = normalized.determinism
     this.telemetry = normalized.telemetry ?? false
-    this.#native = native.createSession(this.device as any, nativeSessionOptions(this.determinism, this.telemetry))
+    this.#native = native.createSession(this.targetPolicy as any, nativeSessionOptions(this.determinism, this.telemetry))
+    this.device = this.#native.device as Device
+    this.selectionReason = this.#native.selectionReason
   }
   get disposed(): boolean { return this.#disposed }
   tensor(values: TensorData, options: { dtype?: ProgramDType; axes?: readonly string[] } = {}): Tensor {
@@ -1812,11 +1817,12 @@ export class Session {
     if (this.#disposed) throw new Error("Session has been disposed")
     if (!this.telemetry || this.telemetry.captureRecords === null) throw new Error("Runtime evidence capture is not enabled")
     if (source.session !== this) throw new TypeError("Executable belongs to a different Session")
-    return source[EXECUTABLE_EVIDENCE]() ?? this[SESSION_EVIDENCE_DIRECT](source)
+    const evidence = source[EXECUTABLE_EVIDENCE]() ?? this[SESSION_EVIDENCE_DIRECT](source)
+    return Object.freeze({ ...evidence, selected_target: this.device, target_policy: this.targetPolicy, selection_reason: this.selectionReason })
   }
   [SESSION_EVIDENCE_DIRECT](source: Executable): Readonly<Record<string, unknown>> {
     const json = native.exportEvidenceCapture(this.#native, source[EXECUTABLE_NATIVE]())
-    return Object.freeze(JSON.parse(json))
+    return Object.freeze({ ...JSON.parse(json), selected_target: this.device, target_policy: this.targetPolicy, selection_reason: this.selectionReason })
   }
   [SESSION_OPTIMIZER_EVIDENCE](source: Program): Executable<any> | undefined {
     return this.#optimizerEvidence.get(source)

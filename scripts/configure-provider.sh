@@ -5,17 +5,17 @@ profile=${1:-}
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 case "$profile" in
-  cpu)
+  cpu|windows|windows-x64)
     manifest=cyna.cpu.toml
     ;;
-  macos)
+  macos|darwin|darwin-arm64)
     manifest=cyna.macos.toml
     ;;
-  linux)
+  linux|linux-x64)
     manifest=cyna.linux.toml
     ;;
   *)
-    echo "usage: $0 {cpu|macos|linux}" >&2
+    echo "usage: $0 {macos|linux|windows|cpu}; cpu is for isolation tests only" >&2
     exit 2
     ;;
 esac

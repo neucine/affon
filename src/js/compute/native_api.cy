@@ -1,6 +1,7 @@
 import compute_core.lib as compute;
 import {
     ComputeError,
+    DeviceKind,
     DType,
     OpTag,
     OptimizationGoal,
@@ -1862,11 +1863,32 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     var uses_cuda = false;
     var uses_metal = false;
     var device_ordinal: u32 = 0;
+    var selection_reason = "explicit request";
     if requested_device is text {
         selected_device = text;
-        if text == "cuda" {
+        if text == "auto" {
+            const target = compute.select_target(
+                compute.automatic_target(),
+                platform_provider.available("metal"),
+                platform_provider.available("cuda")
+            ) catch (error_code) {
+                const ignored = error_code;
+                return js.type_error(ctx, "automatic target selection failed");
+            };
+            if target.device == DeviceKind.metal {
+                selected_device = "metal";
+                selection_reason = "Metal provider available";
+            } else if target.device == DeviceKind.cuda {
+                selected_device = "cuda";
+                selection_reason = "CUDA provider available";
+            } else {
+                selected_device = "cpu";
+                selection_reason = "no accelerator provider available";
+            }
+        }
+        if selected_device == "cuda" {
             uses_cuda = true;
-        } else if text.starts_with("cuda:") {
+        } else if selected_device.starts_with("cuda:") {
             const bytes = text.bytes();
             const suffix = string.from(bytes[5..]) catch (code) {
                 return js.type_error(ctx, "unsupported device");
@@ -1882,9 +1904,9 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
             } else {
                 return js.type_error(ctx, "unsupported device");
             }
-        } else if text == "metal" {
+        } else if selected_device == "metal" {
             uses_metal = true;
-        } else if text != "cpu" {
+        } else if selected_device != "cpu" {
             return js.type_error_string(
                 ctx,
                 $"backend unavailable: {text}"
@@ -2040,6 +2062,7 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     const object = js.new_object(ctx);
     js.set_number(ctx, object, "__affon_handle", handle as f64);
     js.set_string(ctx, object, "device", sessions[handle].device);
+    js.set_string(ctx, object, "selectionReason", selection_reason);
     js.set_function(ctx, object, "dispose", session_dispose, 0);
     return object;
 }
@@ -2301,22 +2324,53 @@ fn session_tensor_copy(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         }
     }
     if existing is resident {
-        const session_value = resident_session(session);
-        const copied = session_value.retain(&resident)
-        catch (error_code) {
-            const ignored = error_code;
-            return js.type_error(ctx, "tensor copy failed");
-        };
-        return create_session_tensor_object(
-            ctx,
-            compute.clone_tensor_spec(tensor_spec_value(source as usize)),
-            copied,
-            session,
-            session_generation(session),
-            tensor_dense(source as usize)
-        );
+        var copied: ?compute.TensorHandle = none;
+        var copied_dense = true;
+        if tensor_sessions[source as usize] == session {
+            copied_dense = tensor_dense(source as usize);
+            const session_value = resident_session(session);
+            copied = session_value.retain(&resident) catch (error_code) {
+                const ignored = error_code;
+                return js.type_error(ctx, "tensor copy failed");
+            };
+        } else {
+            const value = tensor_for_handle(source as usize) catch (error_code) {
+                const ignored = error_code;
+                return js.type_error(ctx, "tensor copy failed");
+            };
+            copied = resident_tensor(session, value) catch (error_code) {
+                const ignored = error_code;
+                return js.type_error(ctx, "tensor copy failed");
+            };
+        }
+        if copied is selected {
+            return create_session_tensor_object(
+                ctx,
+                compute.clone_tensor_spec(tensor_spec_value(source as usize)),
+                selected,
+                session,
+                session_generation(session),
+                copied_dense
+            );
+        }
+        return js.type_error(ctx, "tensor copy failed");
     }
-    return js.type_error(ctx, "tensor copy failed");
+    const detached_value = tensor_for_handle(source as usize) catch (error_code) {
+        const ignored = error_code;
+        return js.type_error(ctx, "tensor copy failed");
+    };
+    const copied_detached = resident_tensor(session, detached_value) catch (error_code) {
+        const ignored = error_code;
+        return js.type_error(ctx, "tensor copy failed");
+    };
+    return create_session_tensor_object(
+        ctx,
+        compute.clone_tensor_spec(tensor_spec_value(source as usize)),
+        copied_detached,
+        session,
+        session_generation(session),
+        true
+    );
 }
 
 fn session_full(ctx: *c_void, _: js.JsValue, argument_count: c_int,
@@ -2928,10 +2982,7 @@ fn default_device(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     if env_get("AFFON_DEVICE") is device {
         return js.string(ctx, device);
     }
-    if platform_provider.available("cuda") {
-        return js.string(ctx, "cuda");
-    }
-    return js.string(ctx, "cpu");
+    return js.string(ctx, "auto");
 }
 
 fn reset_evidence(ctx: *c_void, _: js.JsValue, argument_count: c_int,

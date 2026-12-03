@@ -4,6 +4,7 @@ Affon imports the sibling Compute Core and Hao packages directly. Build the
 runtime from the repository root:
 
 ```sh
+./scripts/configure-provider.sh macos   # use linux on Linux, windows on Windows
 cyna build . --build default --output build/affon
 ```
 
@@ -14,7 +15,14 @@ compilation, execution, tensor storage, and selected-plan evidence in the same
 process. Compiled Programs remain owned by their Affon executable and are reused
 across runs.
 
-Sessions execute through Compute Core on CPU, Metal, or CUDA. A Session keeps
+Sessions execute through Compute Core on CPU, Metal, or CUDA. `new Session()`
+uses `auto`: it checks packaged providers in Metal, CUDA, CPU order and chooses
+one before compilation. `session.device` is the chosen target;
+`session.targetPolicy` and `session.selectionReason` explain the choice.
+`runtimeEvidence()` records all three values. An explicit device is never
+replaced if it cannot start, and a failed accelerator run does not retry on CPU.
+An Executable stays on its Session's target; a different target requires a new
+Session and compilation. A Session keeps
 its native context and backend resident for its lifetime. Execution borrows
 input storage, uploads it to the selected device, runs the cached Executable,
 and reads outputs back into owned tensors. Unsupported devices and unavailable

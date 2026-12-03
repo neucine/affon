@@ -1,17 +1,17 @@
 #!/bin/sh
 set -eu
 
-profile=${1:-cpu}
+profile=${1:-$(uname -s | tr '[:upper:]' '[:lower:]')}
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 "$root/scripts/configure-provider.sh" "$profile"
 
 case "$profile" in
-  cpu)
+  cpu|windows)
     binary="$root/build/affon-cpu"
     device=cpu
     ;;
-  macos)
+  macos|darwin)
     binary="$root/build/affon-macos"
     device=metal
     ;;
@@ -19,6 +19,7 @@ case "$profile" in
     binary="$root/build/affon-linux"
     device=cuda
     ;;
+  *) echo "unsupported test platform: $profile" >&2; exit 2 ;;
 esac
 
 if [ ! -x "$binary" ]; then

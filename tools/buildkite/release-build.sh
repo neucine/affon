@@ -39,9 +39,9 @@ if [ "$platform" = fast ]; then
     bun x tsc -p "$config/tsconfig.json" --noEmit
   done
   case "$(uname -s)" in
-    Linux) cyna build . --build linux --output build/affon ;;
-    MINGW*|MSYS*|CYGWIN*) cyna build . --build windows --output build/affon ;;
-    *) cyna build . --build default --output build/affon ;;
+    Linux) ./scripts/configure-provider.sh linux; cyna build . --build linux --output build/affon ;;
+    MINGW*|MSYS*|CYGWIN*) ./scripts/configure-provider.sh windows; cyna build . --build windows --output build/affon ;;
+    *) ./scripts/configure-provider.sh macos; cyna build . --build default --output build/affon ;;
   esac
   "$root/build/affon" examples/first-program.ts
   exit 0
