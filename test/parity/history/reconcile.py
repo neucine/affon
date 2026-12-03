@@ -5,7 +5,9 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from audit_complete_batch import audit, require
 from case import contract_hash, normalize
 import report

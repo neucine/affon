@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import shutil
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 RESULTS = ROOT / 'test/benchmark/results'
 
 

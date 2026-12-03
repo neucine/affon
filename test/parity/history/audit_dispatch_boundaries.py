@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("dispatch_boundaries", ROOT / "tools/audit-dispatch-boundaries.py")
 audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)

@@ -9,6 +9,7 @@ from pathlib import Path
 import statistics
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -63,7 +64,113 @@ def selected_cases(args, probes):
     return catalog, cases, hashlib.sha256(source_bytes).hexdigest()
 
 
+def compare_one(previous, current, timing_factor):
+    reasons = []
+    for key in ('case_sha256', 'target', 'peer_engine', 'peer_version', 'measurement'):
+        if previous.get(key) != current.get(key):
+            reasons.append(key)
+    for kind in ('operator_peer', 'program_peer'):
+        old_report = previous.get('timing', {}).get(kind, {}).get('report', {})
+        new_report = current.get('timing', {}).get(kind, {}).get('report', {})
+        if old_report.get('contract') != new_report.get('contract'):
+            reasons.append(kind + '_contract')
+    comparison = {'comparable': not reasons, 'mismatched': reasons,
+                  'correctness_regression': previous.get('passed') is True and not current['passed'],
+                  'timing': {}}
+    if reasons:
+        return comparison
+    for kind in ('operator_peer', 'program_peer'):
+        before, now = previous['timing'][kind], current['timing'][kind]
+        if before['status'] != 'passed' or now['status'] != 'passed':
+            continue
+        prior = before['ratio']
+        latest = now['ratio']
+        comparison['timing'][kind] = {'relative_to_peer_change': latest / prior,
+                                      'suspect': latest / prior >= timing_factor}
+    return comparison
+
+
+def run_one(args):
+    if args.iterations < 1 or args.samples < 3 or args.rounds < 2:
+        raise ValueError('need positive iterations, at least three samples and two rounds')
+    if not args.binary.is_file():
+        raise FileNotFoundError(args.binary)
+    probes = load('capability_probes', 'probe-capabilities.py')
+    catalog, cases, _ = selected_cases(args, probes)
+    case = cases[0]
+    normalize(case)
+    try:
+        import torch
+    except ImportError as error:
+        raise SystemExit('PyTorch is required for matched parity timing on this target') from error
+    output = args.output_dir.resolve()
+    if output.exists():
+        raise FileExistsError(f'choose a fresh output directory: {output}')
+    target = target_for(cases)
+    output.mkdir(parents=True)
+    with tempfile.TemporaryDirectory(prefix='.probe-', dir=output) as temporary:
+        snapshot = Path(temporary) / 'catalog.json'
+        probe_path = Path(temporary) / 'capability.json'
+        snapshot.write_text(json.dumps(catalog, indent=2) + '\n')
+        try:
+            subprocess.run([sys.executable, str(ROOT / 'test/parity/reference/probe-capabilities.py'),
+                            '--binary', str(args.binary.resolve()), '--catalog', str(snapshot),
+                            '--output', str(probe_path)], check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError((error.stderr or error.stdout or str(error)).strip()) from error
+        probe = json.loads(probe_path.read_text())
+    if len(probe['cases']) != 1 or probe['cases'][0]['id'] != case['id']:
+        raise ValueError('numerical probe did not return the selected case')
+    numerical = probe['cases'][0]
+    result = {'schema_version': 1, 'suite': 'affon_parity_case', 'case': case,
+              'case_sha256': contract_hash(case), 'target': target,
+              'binary_sha256': probe['binary_sha256'], 'peer_engine': 'pytorch',
+              'peer_version': torch.__version__,
+              'measurement': {'iterations': args.iterations, 'samples': args.samples,
+                              'rounds': args.rounds}, 'numerical': numerical, 'timing': {}}
+    if numerical['status'] == 'correct':
+        benchmark = load('cell_benchmark', 'benchmark-cells-pytorch.py')
+        for kind in ('operator_peer', 'program_peer'):
+            try:
+                report = benchmark.one(args.binary, case, args.iterations,
+                                       args.samples, args.rounds, target, kind)
+                if report['cell_id'] != case['id'] or report['kind'] != kind:
+                    raise ValueError('peer result does not match the selected case')
+                status = 'passed' if report['correctness']['passed'] else 'incorrect'
+                result['timing'][kind] = {
+                    'status': status,
+                    'affon_median_ms': statistics.median(report['affon_samples_ms']),
+                    'peer_median_ms': statistics.median(report['peer_samples_ms']),
+                    'ratio': report['ratio_of_medians'], 'report': report}
+            except Exception as error:
+                result['timing'][kind] = {'status': 'error',
+                                          'error': f'{type(error).__name__}: {error}'}
+    else:
+        result['timing'] = {kind: {'status': 'skipped', 'reason': 'numerical check failed'}
+                            for kind in ('operator_peer', 'program_peer')}
+    result['passed'] = (numerical['status'] == 'correct' and
+                        all(row['status'] == 'passed' for row in result['timing'].values()))
+    if args.baseline:
+        base = args.baseline / 'result.json' if args.baseline.is_dir() else args.baseline
+        result['comparison'] = compare_one(json.loads(base.read_text()), result,
+                                           args.timing_factor)
+    (output / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+    print(json.dumps({'case': case['id'], 'passed': result['passed'],
+                      'numerical': numerical['status'],
+                      'operator_peer': result['timing']['operator_peer']['status'],
+                      'operator_ratio': result['timing']['operator_peer'].get('ratio'),
+                      'program_peer': result['timing']['program_peer']['status'],
+                      'program_ratio': result['timing']['program_peer'].get('ratio'),
+                      'timing_suspects': [kind for kind, row in result.get('comparison', {}).get('timing', {}).items()
+                                          if row['suspect']],
+                      'result': str(output / 'result.json')}), flush=True)
+    if not result['passed'] or result.get('comparison', {}).get('correctness_regression'):
+        raise SystemExit(1)
+
+
 def run(args):
+    if args.case:
+        return run_one(args)
     if args.iterations < 1 or args.samples < 3 or args.rounds < 2:
         raise ValueError("need positive iterations, at least three samples and two rounds")
     if not args.binary.is_file():

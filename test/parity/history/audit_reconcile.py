@@ -6,9 +6,11 @@ import shutil
 import tempfile
 import unittest
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import reconcile
 
-FIXTURE = Path(__file__).resolve().parents[1] / 'benchmark/results/parity-cuda-sweep-harness-2026-11-05'
+FIXTURE = Path(__file__).resolve().parents[2] / 'benchmark/results/parity-cuda-sweep-harness-2026-11-05'
 
 
 class ReconciliationTests(unittest.TestCase):

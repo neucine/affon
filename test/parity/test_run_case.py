@@ -39,31 +39,24 @@ class RunCaseTest(unittest.TestCase):
         probes = runner.load('probe_for_test', 'probe-capabilities.py')
         case = ROOT / 'test/parity/cases/metal-add-small.json'
         cell = 'metal/f32/add/small_dense'
-        imported = SimpleNamespace(
-            import_probe=lambda path, ids: {cell: {'probe_contract': {}, 'peer_context': {}}},
-            import_benchmark=lambda path, outcomes: None)
-
         def measure(binary, selected, iterations, samples, rounds, target, kind):
-            return {'correctness': {'passed': True, 'max_abs_error': 0, 'tolerance': 0.001},
+            return {'cell_id': cell, 'kind': kind,
+                    'correctness': {'passed': True, 'max_abs_error': 0, 'tolerance': 0.001},
                     'affon_samples_ms': [1.0, 1.1, 1.2],
                     'peer_samples_ms': [0.9, 1.0, 1.1], 'ratio_of_medians': 1.1}
 
         def load(name, path):
             if path == 'probe-capabilities.py':
                 return probes
-            if path == 'import-coverage-evidence.py':
-                return imported
             return SimpleNamespace(one=measure)
 
-        def subprocess_run(command, check):
+        def subprocess_run(command, check, **kwargs):
             if 'probe-capabilities.py' in str(command[1]):
                 catalog = json.loads(Path(command[command.index('--catalog') + 1]).read_text())
                 Path(command[command.index('--output') + 1]).write_text(json.dumps({
                     'binary_sha256': 'a' * 64, 'catalog_sha256': 'b' * 64,
                     'cases': [{'id': catalog['cases'][0]['id'], 'status': 'correct',
                                'maximum_error': 0, 'tolerance': 0.001}]}))
-            else:
-                Path(command[command.index('--output') + 1]).write_text('# Report\n')
 
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
@@ -79,11 +72,62 @@ class RunCaseTest(unittest.TestCase):
                     patch.object(runner.subprocess, 'run', side_effect=subprocess_run):
                 runner.run(args(base / 'first'))
                 runner.run(args(base / 'second', base / 'first'))
-            result = json.loads((base / 'second/manifest.json').read_text())
+            result = json.loads((base / 'second/result.json').read_text())
             self.assertEqual(result['peer_version'], '2.0')
-            self.assertEqual(result['cells'][0]['operator_peer_ratio'], 1.1)
-            self.assertEqual(json.loads((base / 'second/operator_peer/metal__f32__add__small_dense.json').read_text())['affon_samples_ms'], [1.0, 1.1, 1.2])
-            self.assertEqual(json.loads((base / 'second/regression.json').read_text())['timing_suspects'], 0)
+            self.assertEqual(result['timing']['operator_peer']['ratio'], 1.1)
+            self.assertEqual(result['timing']['operator_peer']['report']['affon_samples_ms'], [1.0, 1.1, 1.2])
+            self.assertTrue(result['comparison']['comparable'])
+            self.assertFalse(result['comparison']['timing']['operator_peer']['suspect'])
+            self.assertEqual([p.name for p in (base / 'second').iterdir()], ['result.json'])
+
+    def test_numerical_failure_skips_timing_and_saves_result(self):
+        probes = runner.load('probe_for_test', 'probe-capabilities.py')
+        case = ROOT / 'test/parity/cases/cpu-add-small.json'
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            binary = base / 'affon'
+            binary.write_bytes(b'binary')
+            args = SimpleNamespace(case=case, catalog=None, cell=[], binary=binary,
+                                   output_dir=base / 'failed', iterations=2, samples=3,
+                                   rounds=2, baseline=None, timing_factor=1.5)
+
+            def subprocess_run(command, check, **kwargs):
+                Path(command[command.index('--output') + 1]).write_text(json.dumps({
+                    'binary_sha256': 'a' * 64,
+                    'cases': [{'id': 'cpu/f32/add/small_dense', 'status': 'incorrect'}]}))
+
+            def load(name, path):
+                if path == 'probe-capabilities.py':
+                    return probes
+                self.fail('timing peer was loaded after numerical failure')
+
+            with patch.dict('sys.modules', {'torch': SimpleNamespace(__version__='2.0')}), \
+                    patch.object(runner, 'load', side_effect=load), \
+                    patch.object(runner, 'target_for', return_value='same-target'), \
+                    patch.object(runner.subprocess, 'run', side_effect=subprocess_run):
+                with self.assertRaises(SystemExit) as stopped:
+                    runner.run(args)
+            self.assertEqual(stopped.exception.code, 1)
+            result = json.loads((base / 'failed/result.json').read_text())
+            self.assertFalse(result['passed'])
+            self.assertEqual(result['timing']['operator_peer']['status'], 'skipped')
+
+    def test_changed_peer_version_prevents_timing_comparison(self):
+        previous = {'case_sha256': 'same', 'target': 'host', 'peer_engine': 'pytorch',
+                    'peer_version': '2.0', 'measurement': {}, 'passed': True,
+                    'timing': {'operator_peer': {'status': 'passed', 'ratio': 1.0},
+                               'program_peer': {'status': 'passed', 'ratio': 1.0}}}
+        current = {**previous, 'peer_version': '2.1'}
+        comparison = runner.compare_one(previous, current, 1.5)
+        self.assertFalse(comparison['comparable'])
+        self.assertEqual(comparison['mismatched'], ['peer_version'])
+        self.assertEqual(comparison['timing'], {})
+        current = {**previous, 'timing': {
+            **previous['timing'],
+            'operator_peer': {'status': 'passed', 'ratio': 1.0,
+                              'report': {'contract': {'timing_scope': 'changed'}}}}}
+        comparison = runner.compare_one(previous, current, 1.5)
+        self.assertEqual(comparison['mismatched'], ['operator_peer_contract'])
 
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ import unittest
 
 import audit_complete_batch as complete
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'test/benchmark/results/parity-cuda-sweep-harness-2026-11-05'
 
 
@@ -125,7 +125,7 @@ class CompleteBatchAuditTests(unittest.TestCase):
         self.edit('capability.json', lambda d: d['cases'][0].update(checksum_error=d['cases'][0]['checksum_tolerance']+1))
         with self.assertRaisesRegex(ValueError, 'error exceeds tolerance'):
             self.audit()
-        result = subprocess.run([sys.executable, '-O', str(ROOT/'test/parity/audit_complete_batch.py'), str(self.batch)], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, '-O', str(ROOT/'test/parity/history/audit_complete_batch.py'), str(self.batch)], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('error exceeds tolerance', result.stderr)
 

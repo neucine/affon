@@ -29,7 +29,7 @@ A run records its target machine, software and binary identity, selected cases, 
 2. **Operator:** matched Affon and PyTorch correctness plus repeated timing.
 3. **Program:** a specified composition, with its own correctness and repeated timing.
 
-`manifest.json` summarizes every case and check, including the peer version. New runs also store a hash of each case definition so comparisons can detect changed inputs or options even when a case ID stays the same. Single-case runs save `case.json`. `capability.json` is the historical filename for raw numerical results; `operator_peer/` and `program_peer/` contain raw Affon and peer timing samples. Failure directories retain failed checks. `report.md` is the readable view. These filenames remain stable because saved links and hashes refer to them.
+Active single-case runs save one `result.json`: the case and its hash, target and binary identity, numerical result, raw operator and Program peer reports with Affon and peer timing samples, and an optional baseline comparison. A numerical failure skips timing and still saves the file. Historical catalog runs retain `manifest.json`, `capability.json`, `operator_peer/`, `program_peer/`, and `report.md` because saved links and hashes refer to them.
 
 A check status is an **outcome**, not a case dimension. Run outcomes include passed, incorrect, and error. Coverage reporting separately classifies a planned cell as supported, unsupported, not applicable, or unknown. A passing timing check records samples; it does not accept a performance baseline.
 

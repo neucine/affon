@@ -6,8 +6,8 @@ import importlib.util
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-REFERENCE = Path(__file__).parent / 'reference/benchmark-cells-pytorch.py'
+ROOT = Path(__file__).resolve().parents[3]
+REFERENCE = Path(__file__).resolve().parents[1] / 'reference/benchmark-cells-pytorch.py'
 
 
 def load_reference():

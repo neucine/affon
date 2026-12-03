@@ -1,16 +1,18 @@
 import json
 from pathlib import Path
+import sys
 import shutil
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import refresh
 
 
 class RefreshTests(unittest.TestCase):
     def test_concurrent_refreshes_publish_complete_files(self):
-        source = Path(__file__).resolve().parents[1] / 'benchmark/results/parity-cuda-sweep-harness-2026-11-05'
+        source = Path(__file__).resolve().parents[2] / 'benchmark/results/parity-cuda-sweep-harness-2026-11-05'
         with tempfile.TemporaryDirectory() as directory:
             batch = Path(directory) / 'batch'
             shutil.copytree(source, batch)
@@ -22,7 +24,7 @@ class RefreshTests(unittest.TestCase):
             self.assertEqual(list(batch.glob('.manifest.json-*')), [])
 
     def test_interrupted_sweep_is_reported_as_stopped(self):
-        source = Path(__file__).resolve().parents[1] / 'benchmark/results/parity-cuda-sweep-harness-2026-11-05'
+        source = Path(__file__).resolve().parents[2] / 'benchmark/results/parity-cuda-sweep-harness-2026-11-05'
         with tempfile.TemporaryDirectory() as directory:
             batch = Path(directory) / 'batch'
             shutil.copytree(source, batch)
@@ -35,7 +37,7 @@ class RefreshTests(unittest.TestCase):
             self.assertIn('Validation stopped: Peer context failed', (batch / 'report.md').read_text())
 
     def test_partial_checkpoint_updates_report_without_claiming_complete_parity(self):
-        source = Path(__file__).resolve().parents[1] / 'benchmark/results/parity-cuda-sweep-harness-2026-11-05'
+        source = Path(__file__).resolve().parents[2] / 'benchmark/results/parity-cuda-sweep-harness-2026-11-05'
         with tempfile.TemporaryDirectory() as directory:
             batch = Path(directory) / 'batch'
             shutil.copytree(source, batch)

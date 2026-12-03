@@ -10,7 +10,7 @@ PARITY = ROOT / 'test/parity'
 
 class ParityLayoutTest(unittest.TestCase):
     def test_index_covers_catalogs_and_retained_manifests(self):
-        spec = importlib.util.spec_from_file_location('parity_index', PARITY / 'index.py')
+        spec = importlib.util.spec_from_file_location('parity_index', PARITY / 'history/index.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         index = module.render()

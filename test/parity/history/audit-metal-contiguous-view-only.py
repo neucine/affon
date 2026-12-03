@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 LEDGER = ROOT / 'test/benchmark/results/coverage-outcomes-current-mac-2026-10-29.json'
 PROBE = ROOT / 'test/benchmark/results/parity-metal-remaining-runnable-audit-25-2026-10-31/capability.json'
 REPORT = ROOT / 'test/benchmark/results/parity-metal-contiguous-view-only-audit-2026-10-31.json'

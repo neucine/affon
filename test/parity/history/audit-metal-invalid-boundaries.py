@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 LEDGER = ROOT / 'test/benchmark/results/coverage-outcomes-current-mac-2026-10-29.json'
 REPORT = ROOT / 'test/benchmark/results/parity-metal-invalid-boundaries-2026-10-31.json'
 WORKER = ROOT / 'test/parity/invalid-index-boundary.ts'

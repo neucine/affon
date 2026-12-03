@@ -69,16 +69,15 @@ class RegressionTest(unittest.TestCase):
         old['case_sha256'], new['case_sha256'] = 'a' * 64, 'b' * 64
         self.assertEqual(regression.compare(self.manifest([old]), self.manifest([new]))['changed_cases'], [old['id']])
 
-    def test_curated_catalog_has_declared_complete_cells(self):
+    def test_curated_catalog_has_unique_declared_cases(self):
         catalog = json.loads((ROOT / 'test/parity/catalogs/metal-regression-smoke.json').read_text())
-        outcomes = json.loads((ROOT / 'test/benchmark/results/coverage-outcomes-current-mac-2026-10-29.json').read_text())
         cells = catalog['cases']
         self.assertEqual(len(cells), 12)
         self.assertEqual(len({case['id'] for case in cells}), 12)
         for case in cells:
             self.assertTrue(case['id'].startswith('metal/'))
-            self.assertTrue(all(kind in outcomes[case['id']]['evidence'] for kind in
-                                ('correctness', 'operator_peer', 'program_peer')))
+            self.assertEqual(case['id'].split('/')[1:3], [case['dtype'], case['op']])
+            self.assertTrue(case['shape'])
 
     def test_cli_retains_report_and_fails_on_new_correctness_failure(self):
         with tempfile.TemporaryDirectory() as directory:

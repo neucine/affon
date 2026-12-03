@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 RESULTS = Path(os.environ.get("AFFON_EVIDENCE_ROOT", ROOT / "test/benchmark/results"))
 spec = importlib.util.spec_from_file_location("performance_report", ROOT / "tools/render-performance-report.py")
 report = importlib.util.module_from_spec(spec)

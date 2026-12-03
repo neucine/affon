@@ -22,7 +22,7 @@ def active_sweeps(results, completed=False):
         state = json.loads(path.read_text())
         if bool(state.get('requested_phase_finished')) != completed or state.get('interrupted') or not (path.parent / 'run.json').is_file():
             continue
-        subprocess.run([sys.executable, str(ROOT / 'test/parity/refresh.py'), str(path.parent)], check=True)
+        subprocess.run([sys.executable, str(ROOT / 'test/parity/history/refresh.py'), str(path.parent)], check=True)
         manifest = json.loads((path.parent / 'manifest.json').read_text())
         rows = manifest['cells']
         batches.append({'name': path.parent.name, 'directory': str(path.parent.resolve()),
@@ -151,7 +151,7 @@ def checkpoint_measurements(batches, known_ids, ratio_limit=1.25):
     spec = importlib.util.spec_from_file_location('report_summary', ROOT / 'tools/summarize-cell-performance.py')
     summarizer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(summarizer)
-    spec = importlib.util.spec_from_file_location('report_auditor', ROOT / 'test/parity/audit_complete_batch.py')
+    spec = importlib.util.spec_from_file_location('report_auditor', ROOT / 'test/parity/history/audit_complete_batch.py')
     auditor = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(auditor)
     reports = {kind: {} for kind in ('operator_peer', 'program_peer')}
@@ -443,7 +443,7 @@ def main():
         raise ValueError("unexpected paired GPU diagnostic")
     batches = active_sweeps(ROOT / 'test/benchmark/results')
     completed = active_sweeps(ROOT / 'test/benchmark/results', completed=True)
-    subprocess.run([sys.executable, str(ROOT / 'test/parity/index.py')], check=True)
+    subprocess.run([sys.executable, str(ROOT / 'test/parity/history/index.py')], check=True)
     render(data(matrix, summary, args.raw_dir, boundary_report,
                 program_summary, args.program_raw_dir, args.baseline_calibrations, gpu_profiles,
                 args.baseline_evaluations, investigations, paired_gpu,
