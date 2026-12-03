@@ -19,6 +19,7 @@
 #   CYNA_BIN                   Cyna compiler (default: cyna)
 #   AFFON_RELEASE_SKIP_TESTS   1 to skip release tests during check/all
 #   AFFON_RELEASE_PLATFORM     Override detected asset platform
+#   AFFON_RELEASE_DIST_DIR     Override staging directory for local verification
 #   AFFON_DOWNLOAD_BASE_URL    Download origin (default: https://downloads.affon.ai)
 #   AFFON_R2_ACCOUNT_ID        Cloudflare account id for aws S3-compatible uploads
 #   AFFON_R2_BUCKET            R2 bucket name (default: R2_BUCKET or affon-downloads)
@@ -37,7 +38,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DIST_DIR="$ROOT/dist/release"
+DIST_DIR="${AFFON_RELEASE_DIST_DIR:-$ROOT/dist/release}"
 CYNA_BIN="${CYNA_BIN:-cyna}"
 SKIP_TESTS="${AFFON_RELEASE_SKIP_TESTS:-0}"
 DOWNLOAD_BASE_URL="${AFFON_DOWNLOAD_BASE_URL:-https://downloads.affon.ai}"
@@ -227,7 +228,7 @@ run_checks() {
   require_install_script
 
   select_platform_manifest
-  run "$CYNA_BIN" build "$ROOT" --build "$(cyna_build_config)"
+  run "$CYNA_BIN" build "$ROOT" --build "$(cyna_build_config)" --output "$(checkout_binary)"
   assert_checkout_binary
 
   if [ "$SKIP_TESTS" != "1" ]; then
@@ -254,7 +255,7 @@ build_artifacts() {
   binary_asset="$DIST_DIR/$(binary_asset_name)"
 
   select_platform_manifest
-  run "$CYNA_BIN" build "$ROOT" --build "$(cyna_build_config)"
+  run "$CYNA_BIN" build "$ROOT" --build "$(cyna_build_config)" --output "$(checkout_binary)"
   assert_checkout_binary
 
   rm -rf "$DIST_DIR"
