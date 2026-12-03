@@ -16,7 +16,7 @@ parser.add_argument('--cache')
 parser.add_argument('--output', required=True)
 parser.add_argument('--summarize-only', action='store_true')
 args = parser.parse_args()
-repo = Path(__file__).resolve().parents[3]
+repo = Path(__file__).resolve().parents[5]
 out = Path(args.output).resolve()
 out.mkdir(parents=True, exist_ok=True)
 if not args.summarize_only:

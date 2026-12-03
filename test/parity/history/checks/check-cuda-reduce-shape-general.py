@@ -17,7 +17,7 @@ import struct
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 LAYOUTS = ('dense', 'offset', 'strided', 'transposed')
 SHAPES = ((1, 1), (1, 37), (7, 1), (5, 11), (13, 29), (31, 17),
           (37, 41), (23, 7))

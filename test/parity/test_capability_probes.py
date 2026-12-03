@@ -14,14 +14,14 @@ class CapabilityProbeTest(unittest.TestCase):
     def test_cuda_batch_catalog_is_subset_of_full_catalog(self):
         path = ROOT / "test/parity/catalogs/cuda-first-256.json"
         batch = json.loads(path.read_text())
-        full = json.loads((ROOT / "test/benchmark/capability-probes.json").read_text())
+        full = json.loads((ROOT / "test/parity/history/benchmark/capability-probes.json").read_text())
         self.assertEqual(len(batch["cases"]), 256)
         self.assertTrue(all(case["id"].startswith("cuda/") for case in batch["cases"]))
         self.assertTrue(all(case in full["cases"] for case in batch["cases"]))
         self.assertEqual(len({case["id"] for case in batch["cases"]}), 256)
 
     def test_catalog_cells_are_unique_and_reference_formula_is_independent(self):
-        catalog = json.loads((ROOT / "test/benchmark/capability-probes.json").read_text())
+        catalog = json.loads((ROOT / "test/parity/history/benchmark/capability-probes.json").read_text())
         cases = probes.validate_catalog(catalog, {case["id"] for case in catalog["cases"]})
         self.assertGreaterEqual(len(cases), 8227)
         dot = next(case for case in cases if case["id"] == "metal/f32/dot/dot_or_vector/n2")

@@ -42,3 +42,7 @@ If an operation needs a new input shape, layout, or argument, extend the Affon w
 ```sh
 python3 -m unittest discover -s test/parity -p 'test_*.py'
 ```
+
+## Older benchmark material
+
+The former `test/benchmark` tree and standalone reference checks are under [`history/benchmark/`](history/benchmark/README.md). It holds earlier coverage inputs, model profiling scripts, and links to retained evidence. `test/benchmark` is a compatibility link for old commands and report paths; new operator and Program parity runs use this directory and `run.py`.

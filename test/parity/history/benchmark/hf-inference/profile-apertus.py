@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[5]
 WORKER = Path(__file__).with_name("apertus-profile.ts")
 CORRELATOR = ROOT / "tools" / "correlate-nsys-compute.py"
 BASE_REQUIRED_SPANS = {

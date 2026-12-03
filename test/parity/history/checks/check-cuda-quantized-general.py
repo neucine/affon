@@ -10,7 +10,7 @@ import subprocess
 import sys
 import torch
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 DTYPES = {'f32': torch.float32, 'bf16': torch.bfloat16, 'u32': torch.int64}
 
 

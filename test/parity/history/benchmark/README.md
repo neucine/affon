@@ -1,17 +1,17 @@
 # Performance coverage and model onboarding
 
-For operator parity, define one case in [`../parity/cases/`](../parity/cases/) and run it with [`../parity/run.py`](../parity/README.md). The same run checks output and records raw Affon and peer timing samples. This page retains the older coverage and model-performance records; no generator or promotion step is needed to save a new parity run.
+For operator parity, define one case in [`../../cases/`](../../cases/) and run it with [`../../run.py`](../../README.md). The same run checks output and records raw Affon and peer timing samples. This page retains the older coverage and model-performance records; no generator or promotion step is needed to save a new parity run.
 
 The retained result corpus lives in the sibling `affon-evidence` directory.
 `test/benchmark/results` is a local compatibility link to that directory, so
 existing run commands, artifact hashes, and historical absolute paths continue
-to work. Set it up with `ln -s ../../../affon-evidence test/benchmark/results`
+to work. Set it up with `ln -s ../../../../../affon-evidence test/parity/history/benchmark/results`
 from the Affon root if the link is absent. The harness, catalogs, and acceptance
 rules remain here; generated evidence is not tracked by this repository.
 
 Focused quantized matrix multiplication investigations live in
 [`quantized/`](quantized/README.md). Broad operator and Program comparisons use
-the [parity facility](../parity/README.md); retained evidence is indexed in
+the [parity facility](../../README.md); retained evidence is indexed in
 [`results/`](results/README.md). The joined training-step observation runner is
 documented in [`training/`](training/README.md).
 
@@ -60,10 +60,10 @@ unmeasured case as such rather than as a pass.
 
 | Layer | Existing evidence | Remaining gap |
 | --- | --- | --- |
-| Compute Program and physical selection | [`../../../compute/benchmarks/README.md`](../../../compute/benchmarks/README.md): 22 cases at two optimization levels; repeatability and regression comparators; selected PyTorch gates | Representative Programs do not cover every model operator, dtype, layout, or model shape |
+| Compute Program and physical selection | Compute benchmarks: 22 cases at two optimization levels; repeatability and regression comparators; selected PyTorch gates | Representative Programs do not cover every model operator, dtype, layout, or model shape |
 | Metal operator comparison | Compute's 64-case f32 PyTorch diagnostic; quantized matmul matched against MLX by the quantized benchmark harness | The broad f32 comparison is diagnostic, not an accepted repeated gate; quantized coverage is narrow |
 | Native model path | [`hf-inference/README.md`](hf-inference/README.md): DistilGPT-2 and ViT; Whisper diagnostic scripts | No uniform peer parity or regression gate across model families |
-| Serving path | [`../../apps/vision-serving/CPU-PERFORMANCE.md`](../../apps/vision-serving/CPU-PERFORMANCE.md): MobileNetV2 CPU graph and HTTP comparisons with ONNX Runtime | One model, target, and serving configuration |
+| Serving path | [vision serving](../../../../apps/vision-serving/CPU-PERFORMANCE.md): MobileNetV2 CPU graph and HTTP comparisons with ONNX Runtime | One model, target, and serving configuration |
 
 These are separate scopes and should not be combined into one speed ratio.
 Existing uncommitted benchmark and backend work must be identified by source and

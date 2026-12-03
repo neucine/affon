@@ -15,7 +15,7 @@ import subprocess
 import sys
 import torch
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 
 
 def cases(seed):

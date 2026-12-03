@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture one warmed GPT-2 inference Program as one joined artifact."""
+"""Capture one warmed optimizer training step as one joined profiling artifact."""
 
 import argparse
 import json
@@ -13,20 +13,15 @@ import urllib.request
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[3]
-WORKER = Path(__file__).with_name("inference-program-profile.ts")
+ROOT = Path(__file__).resolve().parents[5]
+WORKER = Path(__file__).with_name("training-profile.ts")
 CORRELATOR = ROOT / "tools" / "correlate-nsys-compute.py"
-SELECTED_SPAN = "gpt2.prefix_inference.selected"
+SELECTED_SPAN = "training.step.selected"
 REQUIRED_SPANS = {
     SELECTED_SPAN,
     "affon.executable.run",
     "affon.bridge.run",
-    "affon.bridge.readback",
     "compute.execution",
-}
-VALID_KERNEL_COUNT_EVIDENCE = {
-    "exact",
-    "custom_dispatches_exact_library_fanout_unknown",
 }
 
 
@@ -94,11 +89,11 @@ def execution_records(selected_records):
         )
         span_id = record.get("span_id")
         if run_id_text is None or executable_id_text is None or span_id is None:
-            problems.append("selected inference trace has an incomplete execution")
+            problems.append("selected training trace has an incomplete execution")
             continue
         if run_id_text in executions:
             problems.append(
-                f"selected inference trace repeats run ID {run_id_text}"
+                f"selected training trace repeats run ID {run_id_text}"
             )
             continue
         executions[run_id_text] = {
@@ -158,254 +153,336 @@ def timeline_steps(run):
     }
 
 
-def identity_status(report, records, timeline=None):
+def component_identity_status(report, records, timeline=None):
     selected, selected_records = telemetry_scope(records)
     problems = []
     if len(selected) != 1:
-        problems.append("expected exactly one selected inference trace")
+        problems.append("expected exactly one selected training trace")
 
     executions, execution_problems = execution_records(selected_records)
     problems.extend(execution_problems)
     evidence = report.get("runtime_evidence", {})
-    if evidence.get("schema_version") != 3:
-        problems.append("runtime evidence must use aggregate schema version 3")
-    kernel_count_evidence = evidence.get("kernel_count_evidence")
-    if kernel_count_evidence not in VALID_KERNEL_COUNT_EVIDENCE:
-        problems.append("runtime evidence has invalid kernel count evidence")
-    run_ids = sorted(
-        {
-            str(memory["run_id"])
-            for memory in evidence.get("phase_memory", [])
-            if "run_id" in memory
-        }
-    )
-    run_id_text = run_ids[0] if len(run_ids) == 1 else None
-    if len(run_ids) != 1:
+    if evidence.get("kind") != "composite_optimization_evidence":
+        problems.append("training report does not contain composite evidence")
+    components = evidence.get("components", [])
+    phases = [component.get("phase") for component in components]
+    if phases != ["gradient", "optimizer"]:
         problems.append(
-            "runtime evidence does not identify exactly one selected run"
+            "composite evidence must contain gradient and optimizer components"
         )
-    execution = executions.get(run_id_text) if run_id_text else None
-    if run_id_text and execution is None:
+    if len(executions) != len(components):
         problems.append(
-            f"runtime evidence run {run_id_text} is absent from telemetry"
-        )
-    if len(executions) != 1:
-        problems.append(
-            "selected inference trace does not have exactly one execution"
+            "selected telemetry execution count differs from component count"
         )
 
-    evidence_executable_id_text = str(
-        evidence.get("executable_id_text", evidence.get("executable_id"))
-    )
-    runtime_executable_id_text = (
-        execution["runtime_executable_id_text"] if execution else None
-    )
-    if (
-        runtime_executable_id_text is not None
-        and evidence_executable_id_text != runtime_executable_id_text
-    ):
-        problems.append(
-            "runtime evidence and telemetry executable IDs differ"
-        )
-
-    evidence_counts = evidence_steps(evidence)
-    telemetry_steps_by_span = {}
-    malformed_invocations = None
-    if execution:
-        telemetry_steps_by_span, malformed_invocations = telemetry_steps(
-            selected_records, execution
-        )
-    telemetry_counts = {
-        step: len(invocations)
-        for step, invocations in telemetry_steps_by_span.items()
-    }
-    compared_steps = set(evidence_counts) | set(telemetry_counts)
-    if any(
-        evidence_counts.get(step, 0) != telemetry_counts.get(step, 0)
-        for step in compared_steps
-    ):
-        problems.append(
-            "runtime evidence invocation counts differ from telemetry"
-        )
-    if malformed_invocations:
-        problems.append("selected inference trace has malformed invocation telemetry")
-    if int(evidence.get("dropped_event_count", 0)) != 0:
-        problems.append("runtime evidence dropped events")
-
-    custom_dispatch_count = sum(
-        int(entry.get("custom_dispatch_count", 0))
-        for entry in evidence.get("entries", [])
-    )
-    library_call_count = sum(
-        int(entry.get("library_call_count", 0))
-        for entry in evidence.get("entries", [])
-    )
-    expected_kernel_count_evidence = (
-        "custom_dispatches_exact_library_fanout_unknown"
-        if library_call_count > 0
-        else "exact"
-    )
-    if kernel_count_evidence != expected_kernel_count_evidence:
-        problems.append(
-            "kernel count evidence disagrees with observed library calls"
-        )
-    runtime_kernel_count = sum(
-        int(entry.get("kernel_count", 0))
-        for entry in evidence.get("entries", [])
-    )
-
-    nsys = None
-    if timeline is not None and run_id_text and runtime_executable_id_text:
-        matching_runs = [
-            run
-            for run in timeline.get("runs", [])
-            if str(run.get("run_id_text", run.get("run_id"))) == run_id_text
-            and str(
+    timeline_runs = timeline.get("runs", []) if timeline else []
+    timeline_by_identity = {
+        (
+            str(run.get("run_id_text", run.get("run_id"))),
+            str(
                 run.get(
                     "executable_id_text", run.get("executable_id")
                 )
-            )
-            == runtime_executable_id_text
-        ]
-        if len(matching_runs) != 1:
+            ),
+        ): run
+        for run in timeline_runs
+    }
+    component_results = []
+    selected_runs = set()
+
+    for component in components:
+        phase = component.get("phase")
+        component_evidence = component.get("evidence", {})
+        if component_evidence.get("schema_version") != 3:
             problems.append(
-                "Nsight timeline does not have exactly one matching Affon run"
+                f"{phase} runtime evidence must use aggregate schema version 3"
             )
-        else:
-            run = matching_runs[0]
-            if timeline_steps(run) != {
-                step: [str(invocation) for invocation in invocations]
-                for step, invocations in telemetry_steps_by_span.items()
-            }:
-                problems.append(
-                    "Nsight invocation IDs or step assignments differ from telemetry"
-                )
-            if int(run.get("custom_kernel_count", 0)) != custom_dispatch_count:
-                problems.append(
-                    "Nsight custom kernel count differs from runtime evidence"
-                )
-            if int(run.get("cublas_api_count", 0)) != library_call_count:
-                problems.append(
-                    "Nsight library API count differs from runtime evidence"
-                )
-            nsys = {
-                "invocation_count": int(run.get("invocation_count", 0)),
-                "kernel_count": int(run.get("kernel_count", 0)),
-                "custom_kernel_count": int(
-                    run.get("custom_kernel_count", 0)
-                ),
-                "library_kernel_count": int(
-                    run.get("library_kernel_count", 0)
-                ),
-                "cublas_api_count": int(run.get("cublas_api_count", 0)),
-                "memcpy_count": int(run.get("memcpy_count", 0)),
-                "memset_count": int(run.get("memset_count", 0)),
-                "device_active_ns": run.get("device_active_ns"),
-                "device_span_ns": run.get("device_span_ns"),
-                "device_gap_ns": run.get("device_gap_ns"),
-                "classification": run.get("classification"),
+        kernel_count_evidence = component_evidence.get(
+            "kernel_count_evidence"
+        )
+        if kernel_count_evidence not in (
+            "exact",
+            "custom_dispatches_exact_library_fanout_unknown",
+        ):
+            problems.append(
+                f"{phase} runtime evidence has invalid kernel count evidence"
+            )
+        run_ids = sorted(
+            {
+                str(memory["run_id"])
+                for memory in component_evidence.get("phase_memory", [])
+                if "run_id" in memory
             }
-            nsys["kernel_count_accounting_gap"] = (
-                nsys["kernel_count"] - runtime_kernel_count
+        )
+        if len(run_ids) != 1:
+            problems.append(
+                f"{phase} evidence does not identify exactly one selected run"
             )
-            nsys["library_kernel_fanout"] = (
-                nsys["library_kernel_count"]
-                - nsys["cublas_api_count"]
-            )
-            if (
-                nsys["kernel_count_accounting_gap"] != 0
-                and kernel_count_evidence == "exact"
-            ):
+            run_id_text = None
+            execution = None
+        else:
+            run_id_text = run_ids[0]
+            selected_runs.add(run_id_text)
+            execution = executions.get(run_id_text)
+            if execution is None:
                 problems.append(
-                    "exact runtime kernel count differs from Nsight"
+                    f"{phase} run {run_id_text} is absent from telemetry"
                 )
 
+        evidence_counts = evidence_steps(component_evidence)
+        evidence_invocation_count = sum(evidence_counts.values())
+        telemetry_count_map = {}
+        telemetry_invocation_count = None
+        malformed_invocations = None
+        runtime_executable_id_text = None
+        if execution is not None:
+            runtime_executable_id_text = execution[
+                "runtime_executable_id_text"
+            ]
+            telemetry_steps_by_span, malformed_invocations = telemetry_steps(
+                selected_records, execution
+            )
+            telemetry_count_map = {
+                step: len(invocations)
+                for step, invocations in telemetry_steps_by_span.items()
+            }
+            telemetry_invocation_count = sum(
+                telemetry_count_map.values()
+            )
+            compared_steps = set(evidence_counts) | set(telemetry_count_map)
+            if any(
+                evidence_counts.get(step, 0)
+                != telemetry_count_map.get(step, 0)
+                for step in compared_steps
+            ):
+                problems.append(
+                    f"{phase} evidence invocation counts differ from telemetry"
+                )
+            if malformed_invocations:
+                problems.append(
+                    f"{phase} has malformed invocation telemetry"
+                )
+
+        nsys = None
+        if timeline is not None and run_id_text and runtime_executable_id_text:
+            run = timeline_by_identity.get(
+                (run_id_text, runtime_executable_id_text)
+            )
+            if run is None:
+                problems.append(
+                    f"{phase} has no matching Nsight timeline run"
+                )
+            else:
+                nsys_steps = timeline_steps(run)
+                if execution is not None:
+                    source_steps, _ = telemetry_steps(
+                        selected_records, execution
+                    )
+                else:
+                    source_steps = {}
+                if nsys_steps != source_steps:
+                    problems.append(
+                        f"{phase} Nsight invocation IDs or steps differ from telemetry"
+                    )
+                evidence_kernel_count = sum(
+                    int(entry.get("kernel_count", 0))
+                    for entry in component_evidence.get("entries", [])
+                )
+                evidence_custom_kernel_count = sum(
+                    int(entry.get("custom_dispatch_count", 0))
+                    for entry in component_evidence.get("entries", [])
+                )
+                evidence_library_call_count = sum(
+                    int(entry.get("library_call_count", 0))
+                    for entry in component_evidence.get("entries", [])
+                )
+                expected_kernel_count_evidence = (
+                    "custom_dispatches_exact_library_fanout_unknown"
+                    if evidence_library_call_count > 0
+                    else "exact"
+                )
+                if (
+                    kernel_count_evidence
+                    != expected_kernel_count_evidence
+                ):
+                    problems.append(
+                        f"{phase} kernel count evidence disagrees with observed library calls"
+                    )
+                if (
+                    int(run.get("custom_kernel_count", 0))
+                    != evidence_custom_kernel_count
+                ):
+                    problems.append(
+                        f"{phase} Nsight custom kernel count differs from runtime evidence"
+                    )
+                if (
+                    int(run.get("cublas_api_count", 0))
+                    != evidence_library_call_count
+                ):
+                    problems.append(
+                        f"{phase} Nsight library API count differs from runtime evidence"
+                    )
+                nsys = {
+                    "invocation_count": int(run.get("invocation_count", 0)),
+                    "kernel_count": int(run.get("kernel_count", 0)),
+                    "library_kernel_count": int(
+                        run.get("library_kernel_count", 0)
+                    ),
+                    "custom_kernel_count": int(
+                        run.get("custom_kernel_count", 0)
+                    ),
+                    "memcpy_count": int(run.get("memcpy_count", 0)),
+                    "memset_count": int(run.get("memset_count", 0)),
+                    "device_active_ns": run.get("device_active_ns"),
+                    "device_span_ns": run.get("device_span_ns"),
+                    "device_gap_ns": run.get("device_gap_ns"),
+                    "cublas_api_count": run.get("cublas_api_count", 0),
+                    "cublas_api_ns": run.get("cublas_api_ns", 0),
+                    "classification": run.get("classification"),
+                }
+                nsys["kernel_count_accounting_gap"] = (
+                    nsys["kernel_count"] - evidence_kernel_count
+                )
+                nsys["library_kernel_fanout"] = (
+                    nsys["library_kernel_count"]
+                    - nsys["cublas_api_count"]
+                )
+                if (
+                    nsys["kernel_count_accounting_gap"] != 0
+                    and component_evidence.get("kernel_count_evidence")
+                    == "exact"
+                ):
+                    problems.append(
+                        f"{phase} exact kernel count differs from Nsight"
+                    )
+
+        compiled_executable_id_text = str(
+            component_evidence.get(
+                "executable_id_text",
+                component_evidence.get("executable_id"),
+            )
+        )
+        component_results.append(
+            {
+                "phase": phase,
+                "executable_kind": component.get("executable_kind"),
+                "compiled_executable_id_text": compiled_executable_id_text,
+                "runtime_executable_id_text": runtime_executable_id_text,
+                "identity_link": "phase_memory_run_id_to_compute_execution",
+                "run_id_text": run_id_text,
+                "telemetry_invocation_count": telemetry_invocation_count,
+                "runtime_evidence_invocation_count": evidence_invocation_count,
+                "runtime_evidence_schema_version": component_evidence.get(
+                    "schema_version"
+                ),
+                "runtime_evidence_kernel_count": sum(
+                    int(entry.get("kernel_count", 0))
+                    for entry in component_evidence.get("entries", [])
+                ),
+                "kernel_count_evidence": kernel_count_evidence,
+                "dropped_event_count": int(
+                    component_evidence.get("dropped_event_count", 0)
+                ),
+                "malformed_invocation_count": malformed_invocations,
+                "nsys": nsys,
+            }
+        )
+        if int(component_evidence.get("dropped_event_count", 0)) != 0:
+            problems.append(f"{phase} runtime evidence dropped events")
+
+    if set(executions) != selected_runs:
+        problems.append(
+            "selected telemetry executions do not exactly match component runs"
+        )
+
     return {
-        "run_id_text": run_id_text,
-        "runtime_executable_id_text": runtime_executable_id_text,
-        "compiled_executable_id_text": evidence_executable_id_text,
-        "telemetry_invocation_count": sum(telemetry_counts.values()),
-        "runtime_evidence_invocation_count": sum(evidence_counts.values()),
-        "runtime_evidence_schema_version": evidence.get("schema_version"),
-        "runtime_evidence_kernel_count": runtime_kernel_count,
-        "kernel_count_evidence": kernel_count_evidence,
-        "custom_dispatch_count": custom_dispatch_count,
-        "library_call_count": library_call_count,
-        "nsys": nsys,
+        "component_count": len(components),
+        "components": component_results,
+        "selected_run_ids": sorted(selected_runs),
     }, problems
 
 
-def trace_phase_status(records):
+def selected_phase_status(records):
     selected, selected_records = telemetry_scope(records)
+    empty = {
+        "wall_ns": None,
+        "covered_ns": None,
+        "unattributed_ns": None,
+        "coverage_ratio": None,
+        "phases": [],
+    }
     if len(selected) != 1:
-        return {
-            "wall_ns": None,
-            "covered_ns": None,
-            "unattributed_ns": None,
-            "coverage_ratio": None,
-            "phases": [],
-        }, ["expected exactly one selected inference trace"]
+        return empty, ["expected exactly one selected training trace"]
     root = selected[0]
-    trace_id = root.get("trace_id")
-    span_id = root.get("span_id")
-    ends = [
+    roots_end = [
         record
         for record in selected_records
         if record.get("kind") == "span_end"
-        and record.get("trace_id") == trace_id
-        and record.get("span_id") == span_id
+        and record.get("span_id") == root.get("span_id")
     ]
-    if len(ends) != 1:
-        return {
-            "wall_ns": None,
-            "covered_ns": None,
-            "unattributed_ns": None,
-            "coverage_ratio": None,
-            "phases": [],
-        }, ["selected inference trace does not have exactly one end record"]
-
-    root_start = int(root["timestamp_ns"])
-    root_end = int(ends[0]["timestamp_ns"])
-    starts = {
-        record.get("span_id"): record
-        for record in selected_records
-        if record.get("kind") == "span_start"
-        and record.get("parent_span_id") == span_id
-    }
+    if len(roots_end) != 1:
+        return empty, ["selected training trace has no unique end"]
+    start_ns = int(root["timestamp_ns"])
+    end_ns = int(roots_end[0]["timestamp_ns"])
     phases = []
     intervals = []
-    for record in selected_records:
+    problems = []
+    for child in selected_records:
         if (
-            record.get("kind") != "span_end"
-            or record.get("span_id") not in starts
+            child.get("kind") != "span_start"
+            or child.get("parent_span_id") != root.get("span_id")
         ):
             continue
-        start = int(starts[record["span_id"]]["timestamp_ns"])
-        end = int(record["timestamp_ns"])
-        if start < root_start or end > root_end or end < start:
+        children_end = [
+            record
+            for record in selected_records
+            if record.get("kind") == "span_end"
+            and record.get("span_id") == child.get("span_id")
+        ]
+        if len(children_end) != 1:
+            problems.append(
+                f"{child.get('name', 'unknown')} has no unique end"
+            )
             continue
+        child_start = int(child["timestamp_ns"])
+        child_end = int(children_end[0]["timestamp_ns"])
+        if (
+            child_start < start_ns
+            or child_end > end_ns
+            or child_end < child_start
+        ):
+            problems.append(
+                f"{child.get('name', 'unknown')} falls outside selected trace"
+            )
+            continue
+        intervals.append((child_start, child_end))
         phases.append(
             {
-                "name": record.get("name"),
-                "elapsed_ns": end - start,
+                "name": child.get("name"),
+                "elapsed_ns": child_end - child_start,
             }
         )
-        intervals.append((start, end))
+    covered_ns = union_ns(intervals)
+    wall_ns = end_ns - start_ns
+    return {
+        "wall_ns": wall_ns,
+        "covered_ns": covered_ns,
+        "unattributed_ns": max(0, wall_ns - covered_ns),
+        "coverage_ratio": covered_ns / wall_ns if wall_ns else None,
+        "phases": phases,
+    }, problems
+
+
+def union_ns(intervals):
+    if not intervals:
+        return 0
     merged = []
     for start, end in sorted(intervals):
         if not merged or start > merged[-1][1]:
             merged.append([start, end])
         else:
             merged[-1][1] = max(merged[-1][1], end)
-    covered = sum(end - start for start, end in merged)
-    wall = root_end - root_start
-    return {
-        "wall_ns": wall,
-        "covered_ns": covered,
-        "unattributed_ns": max(0, wall - covered),
-        "coverage_ratio": covered / wall if wall else None,
-        "phases": phases,
-    }, []
+    return sum(end - start for start, end in merged)
 
 
 def find_qdstrm_importer(nsys):
@@ -469,7 +546,7 @@ def collect_telemetry(proc, port, timeout, log_path):
     else:
         proc.terminate()
         proc.wait(timeout=10)
-        raise RuntimeError(f"inference profile timed out; inspect {log_path}")
+        raise RuntimeError(f"training profile timed out; inspect {log_path}")
     return records, missed
 
 
@@ -485,21 +562,24 @@ def main():
     parser.add_argument("--nsys", type=Path)
     parser.add_argument("--no-nsys", action="store_true")
     parser.add_argument("--port", type=int, default=0)
-    parser.add_argument("--timeout-seconds", type=int, default=1800)
+    parser.add_argument("--timeout-seconds", default=1800, type=int)
     args = parser.parse_args()
 
     if args.capture_records < 1 or args.capture_records > 4194304:
         raise RuntimeError(
             "--capture-records must be between 1 and 4194304"
         )
-    if args.telemetry_records < 512 or args.telemetry_records > 1048576:
+    if (
+        args.telemetry_records < 512
+        or args.telemetry_records > 1048576
+    ):
         raise RuntimeError(
             "--telemetry-records must be between 512 and 1048576"
         )
 
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    report_path = output / "inference-profile.json"
+    report_path = output / "training-profile.json"
     traces_path = output / "telemetry-traces.json"
     log_path = output / "run.log"
     report_path.unlink(missing_ok=True)
@@ -517,7 +597,7 @@ def main():
     port = args.port or free_port()
     env = {
         **os.environ,
-        "AFFON_INFERENCE_PROFILE_PATH": str(report_path),
+        "AFFON_TRAINING_PROFILE_PATH": str(report_path),
         "AFFON_PROFILE_DEVICE": args.device,
         "AFFON_PROFILE_CAPTURE_RECORDS": str(args.capture_records),
         "RUNTIME_TELEMETRY_CONSOLE": "1",
@@ -534,7 +614,7 @@ def main():
             "--sample=none",
             "--cpuctxsw=none",
             "--output",
-            str(output / "inference-profile"),
+            str(output / "training-profile"),
             *command,
         ]
 
@@ -552,17 +632,19 @@ def main():
     )
     if returncode != 0:
         raise RuntimeError(
-            f"inference worker failed with status {returncode}; "
+            f"training worker failed with status {returncode}; "
             f"inspect {log_path}"
         )
     if not report_path.exists():
-        raise RuntimeError(f"inference worker did not write {report_path}")
+        raise RuntimeError(
+            f"training worker did not write {report_path}"
+        )
 
     report = json.loads(report_path.read_text())
     capture_status = selected_capture_status(records, nsys is not None)
     metadata = {
         "schema_version": 1,
-        "suite": "gpt2_program_inference_profile_capture",
+        "suite": "training_affon_profile_capture",
         "command": command,
         "telemetry": {
             "record_count": len(records),
@@ -570,15 +652,12 @@ def main():
             "required_spans": sorted(REQUIRED_SPANS),
             **capture_status,
         },
-        "runtime_evidence_dropped_event_count": report[
-            "runtime_evidence"
-        ]["dropped_event_count"],
         "nsys": None,
     }
     timeline = None
     if nsys:
-        nsys_report = output / "inference-profile.nsys-rep"
-        qdstrm_path = output / "inference-profile.qdstrm"
+        nsys_report = output / "training-profile.nsys-rep"
+        qdstrm_path = output / "training-profile.qdstrm"
         sqlite_path = output / "profile.sqlite"
         timeline_path = output / "compute-timeline.json"
         sqlite_path.unlink(missing_ok=True)
@@ -667,30 +746,31 @@ def main():
             ),
         }
 
-    identity, identity_problems = identity_status(
+    identity, identity_problems = component_identity_status(
         report, records, timeline
     )
-    phases, phase_problems = trace_phase_status(records)
+    phases, phase_problems = selected_phase_status(records)
     metadata["identity"] = identity
     metadata["phases"] = phases
     metadata_path = output / "capture.json"
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
     print(json.dumps(metadata, indent=2))
 
-    problems = [*identity_problems, *phase_problems]
+    problems = [
+        *identity_problems,
+        *phase_problems,
+    ]
     if missed:
         problems.append("telemetry records were missed")
     if capture_status["selected_span_count"] != 1:
-        problems.append("expected exactly one selected inference trace")
+        problems.append("expected exactly one selected training trace")
     if capture_status["missing_spans"]:
-        problems.append("selected inference trace is missing required spans")
+        problems.append("selected training trace is missing required spans")
     if (
         capture_status["profiler_marker_required"]
         and not capture_status["profiler_marker_available"]
     ):
-        problems.append(
-            "selected inference trace has no available NVTX markers"
-        )
+        problems.append("selected training trace has no available NVTX markers")
     if timeline:
         nsys_metadata = metadata["nsys"]
         for key in (
@@ -703,7 +783,7 @@ def main():
                 problems.append(f"Nsight capture has nonzero {key}")
     if problems:
         raise RuntimeError(
-            f"inference capture is incomplete "
+            f"training capture is incomplete "
             f"({'; '.join(problems)}); inspect {metadata_path}"
         )
 

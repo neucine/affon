@@ -12,7 +12,7 @@ import struct
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 SHAPES = ((5, 47), (37, 9), (3, 7, 41),
           (2, 43, 5), (4, 11, 37), (3, 19), (7, 5))
 

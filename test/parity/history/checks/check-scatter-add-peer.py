@@ -4,7 +4,10 @@ import itertools
 import json
 import random
 import torch
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'reference'))
 from scatter_add_peer import scatter_add_skip_invalid
 
 

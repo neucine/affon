@@ -31,7 +31,7 @@ if (args.pytorch_python or args.baseline_normalized_affon) and not args.target_f
     parser.error('comparison gates require --target-fingerprint')
 if args.maximum_peer_ratio <= 0 or args.maximum_self_ratio <= 0 or args.absolute_noise_ms < 0:
     parser.error('comparison limits must be nonnegative; ratios must be positive')
-repo = Path(__file__).resolve().parents[3]
+repo = Path(__file__).resolve().parents[5]
 output = Path(args.output).resolve(); output.mkdir(parents=True, exist_ok=True)
 executable = Path(args.affon).resolve()
 metadata = {'platform': platform.platform(), 'machine': platform.machine(), 'build_profile': args.build_profile,

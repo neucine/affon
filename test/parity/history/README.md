@@ -9,3 +9,7 @@ python3 -m unittest discover -s test/parity/history -p 'audit_refresh.py'
 ```
 
 New parity cases belong in `../cases/` and use `../run.py --case`.
+
+Older coverage inputs and model profiling tools are in [`benchmark/`](benchmark/README.md). The top-level `test/benchmark` path is kept as a compatibility link for saved reports.
+
+Standalone CUDA and peer validation scripts from earlier investigations are in [`checks/`](checks/). They are not needed for the active parity runner. CUDA checks require a CUDA-enabled PyTorch environment.
