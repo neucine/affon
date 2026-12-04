@@ -40,6 +40,14 @@ class CaseTest(unittest.TestCase):
         self.assertNotEqual(case_module.contract_hash(case), case_module.contract_hash(
             {**case, 'shape': [3, 6]}))
 
+    def test_tolerances_have_one_parity_policy(self):
+        self.assertEqual(case_module.relative_tolerance(
+            {'op': 'matmul', 'dtype': 'f32'}), 2e-6)
+        self.assertEqual(case_module.relative_tolerance(
+            {'op': 'matmul', 'dtype': 'bf16'}), 0.02)
+        self.assertEqual(case_module.relative_tolerance(
+            {'op': 'quantized_matmul', 'dtype': 'f32'}), 1e-5)
+
 
 if __name__ == '__main__':
     unittest.main()

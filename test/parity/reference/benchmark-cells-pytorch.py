@@ -13,8 +13,10 @@ import time
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'test/parity'))
 sys.path.insert(0, str(ROOT / 'test/parity/fixtures'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from case import relative_tolerance
 from quantized_fixture import parameters as quantized_parameters, physical_parameters as quantized_physical_parameters
 from scatter_fixture import physical_parameters as scatter_physical_parameters
 from dense_loss_fixture import physical_parameters as dense_loss_physical_parameters
@@ -332,8 +334,7 @@ def one(binary, case, iterations, samples, rounds, target, kind="operator_peer")
             raise ValueError(f"{case['id']}: output length mismatch")
         error = max(abs(x["value"] - y["value"]) for x, y in zip(a["output_samples"], peer_output["output_samples"]))
         hash_matches = case['op'] != 'topk' or a.get('output_hash') == peer_output.get('output_hash')
-        relative_tolerance = 0.02 if case['dtype'] == 'bf16' else 1e-5 if case['op'] in {'variance_axis', 'std_axis', 'quantized_matmul'} else 2e-6 if case['op'] in {'dot', 'layer_norm', 'exp'} else 1e-6
-        tolerance = relative_tolerance * max(1, max(abs(x["value"]) for x in peer_output["output_samples"]))
+        tolerance = relative_tolerance(case) * max(1, max(abs(x["value"]) for x in peer_output["output_samples"]))
         checksum_error = abs(a["output_checksum"] - peer_output["output_checksum"])
         checksum_tolerance = tolerance * peer_output["output_count"]
         measurements.append({"round": round_index, "order": order, "affon_samples_ms": a["samples_ms"],

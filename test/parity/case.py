@@ -86,3 +86,12 @@ def contract_hash(case):
                  if key not in {'family', 'layout', 'scope', 'piece'}}
     encoded = json.dumps(arguments, sort_keys=True, separators=(',', ':')).encode()
     return hashlib.sha256(encoded).hexdigest()
+
+
+def relative_tolerance(case):
+    """Return the one relative tolerance used by correctness and timing checks."""
+    if case['dtype'] == 'bf16':
+        return 0.02
+    if case['op'] in {'variance_axis', 'std_axis', 'quantized_matmul'}:
+        return 1e-5
+    return 2e-6

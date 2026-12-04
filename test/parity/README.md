@@ -2,6 +2,10 @@
 
 A parity case names one workload. Its run checks Affon output against an independent reference, then checks output and timing against a peer doing the same work. The reported timing measures execution through device completion. Full host materialization with `to_array()` or `tolist()` is recorded separately and does not affect the timing ratio. Timing runs only after the numerical check passes. A failed check still saves its result and makes the command fail.
 
+The independent reference and the timing peer use the relative tolerance
+defined in `case.py`. Keep one policy so a result that passes numerical
+correctness is not rejected again by a stricter timing check.
+
 ## Add and run one case
 
 Create a JSON case file and give it a stable ID, operation, dtype, and concrete shape. Add operation arguments only when that operation needs them. The ID names the device, dtype, operation, and variant; the file is the case definition. You do not run a generator or register the case in another file.

@@ -12,7 +12,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'test/parity'))
 sys.path.insert(0, str(ROOT / 'test/parity/fixtures'))
+from case import relative_tolerance
 from quantized_fixture import reference as quantized_reference
 from scatter_fixture import reference as scatter_reference
 from dense_loss_fixture import reference as dense_loss_reference
@@ -451,8 +453,7 @@ def run_one(binary, case):
         raise ValueError(f"{case['id']}: invalid output")
     maximum_error = max(abs(item["value"] - reference[item["index"]]) for item in samples)
     topk_hash_matches = case['op'] != 'topk' or result.get('output_hash') == topk_output_hash(reference)
-    relative_tolerance = 0.02 if case['dtype'] == 'bf16' else 0.00001 if case['op'] in {'variance_axis', 'std_axis'} else 0.000002
-    tolerance = relative_tolerance * max(1, max(abs(x) for x in reference))
+    tolerance = relative_tolerance(case) * max(1, max(abs(x) for x in reference))
     checksum_error = abs(result.get("output_checksum", float("nan")) - sum(reference))
     checksum_tolerance = tolerance * len(reference)
     nodes = result["explanation"].get("selected_physical_nodes") or result["explanation"].get(
