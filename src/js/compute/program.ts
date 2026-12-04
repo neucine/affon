@@ -723,10 +723,7 @@ export class FormalTensor<S extends TensorSpec = TensorSpec> {
   #dense_cross_entropy(targets: FormalTensor, op = "dense_cross_entropy"): FormalTensor {
     if (this.spec.dtype !== "f32" && this.spec.dtype !== "bf16") throw new TypeError("dense_cross_entropy requires floating logits")
     if (!sameSpec(this.spec, targets.spec) || ![2, 3].includes(this.spec.shape.length)) throw new TypeError("dense_cross_entropy targets must match two- or three-dimensional logits")
-    if (this.spec.shape.length === 2) return this.owner[EMIT](op, [this, targets], freezeSpec(this.spec.dtype, [1]), { class_axis: 1 })
-    const [batches, classes, spatial] = this.spec.shape
-    const flatten = (value: FormalTensor) => value.#transpose([0, 2, 1]).#contiguous().#reshape([batches * spatial, classes])
-    return this.owner[EMIT](op, [flatten(this), flatten(targets)], freezeSpec(this.spec.dtype, [1]), { class_axis: 1 })
+    return this.owner[EMIT](op, [this, targets], freezeSpec(this.spec.dtype, [1]), { class_axis: 1 })
   }
   #index_select(axis: number, indices: FormalTensor): FormalTensor {
     const normalized = axis < 0 ? this.spec.shape.length + axis : axis
