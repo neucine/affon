@@ -1,5 +1,5 @@
 import { add, cat, contiguous, div, embedding, index_select, masked_fill, matmul, mean, mul, neg, reshape, silu, slice, softmax, sqrt, transpose } from 'affon:ops'
-import { Tensor, program, type FormalTensor } from 'affon:core'
+import { Tensor, program, type FormalTensor, type ProgramBuilder } from 'affon:core'
 import { f32_parameter, parameter_checks, positive_dimensions } from '../shared/parameters.ts'
 import type { ModelTensor } from '../shared/parameters.ts'
 
@@ -56,7 +56,7 @@ export function create_llama(config: LlamaConfig, weights: LlamaWeights) {
     })
   }
 
-  function attentionMask(p: any, mask: FormalTensor, length: number, layer: number, position = 0) {
+  function attentionMask(p: ProgramBuilder, mask: FormalTensor, length: number, layer: number, position = 0) {
     if (config.layerTypes?.[layer] !== 'sliding_attention' || position + length <= (config.slidingWindow ?? 0)) return mask
     const window = config.slidingWindow!
     const extra = Array.from({length}, (_, row) => Array.from({length: position + length}, (_, column) => column <= position + row - window ? 1 : 0))
