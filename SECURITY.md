@@ -19,7 +19,7 @@ We will try to acknowledge valid reports promptly and follow up with status upda
 
 ## Supported Versions
 
-During the first public release cycle, the latest release on `main` receives security fixes first. Older versions may be asked to upgrade before a fix is backported.
+During the first public release cycle, the latest release on `master` receives security fixes first. Older versions may be asked to upgrade before a fix is backported.
 
 | Version | Supported |
 | --- | --- |

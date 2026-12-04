@@ -13,7 +13,9 @@ Program -> Session.compile -> Executable.run -> evaluated Tensor
 - `affon:optim` creates immutable optimizer descriptions consumed by
   `optimize(...)`.
 
-Start with [Compute Programs](./compute.md), use
+Start with [Compute Programs](./compute.md), then use
+[Tensor Operations](./ops.md) for the shared operation vocabulary and its shape
+and math rules. Use
 [Optimization, Profiling, and Evidence](./optimization-and-profiling.md) for
 compiler/runtime controls and extension rules, then consult the
 [Backend Support](./backend-support.md) for device contracts,

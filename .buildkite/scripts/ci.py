@@ -46,7 +46,7 @@ def metadata(name: str, value: str | None = None) -> str:
 def merged_release(sha: str) -> tuple[str, int] | None:
     pulls = json.loads(run("gh", "api", f"repos/neucine/affon/commits/{sha}/pulls"))
     matches = [pr for pr in pulls if pr.get("merged_at") and pr.get("merge_commit_sha") == sha
-               and pr["base"]["ref"] == "main" and BRANCH.fullmatch(pr["head"]["ref"])]
+               and pr["base"]["ref"] == "master" and BRANCH.fullmatch(pr["head"]["ref"])]
     if len(matches) > 1:
         raise SystemExit("more than one merged release PR points to this commit")
     if not matches:
@@ -66,12 +66,12 @@ def candidate() -> None:
 
 
 def detect() -> None:
-    if os.environ["BUILDKITE_BRANCH"] != "main":
-        raise SystemExit("merged release detection requires main")
+    if os.environ["BUILDKITE_BRANCH"] != "master":
+        raise SystemExit("merged release detection requires master")
     sha = commit()
     release = merged_release(sha)
     if release is None:
-        print("Ordinary main build; no merged release PR")
+        print("Ordinary master build; no merged release PR")
         return
     selected, number = release
     if version() != selected:
@@ -119,15 +119,15 @@ def collect(lane: str) -> None:
 
 
 def publish_check() -> None:
-    if os.environ["BUILDKITE_BRANCH"] != "main":
-        raise SystemExit("publication requires main")
+    if os.environ["BUILDKITE_BRANCH"] != "master":
+        raise SystemExit("publication requires master")
     tag, sha = checked_release()
     release = merged_release(sha)
     if release != (version(), int(metadata("release_pr"))):
         raise SystemExit("release PR no longer matches this commit")
-    subprocess.run(["git", "fetch", "origin", "main"], cwd=ROOT, check=True)
-    if run("git", "rev-parse", "origin/main") != sha:
-        raise SystemExit("main moved after this release build started")
+    subprocess.run(["git", "fetch", "origin", "master"], cwd=ROOT, check=True)
+    if run("git", "rev-parse", "origin/master") != sha:
+        raise SystemExit("master moved after this release build started")
     manifest = json.loads((ROOT / "dist/release/verified.json").read_text())
     if manifest["tag"] != tag or manifest["commit"] != sha or manifest["platforms"] != list(PLATFORMS):
         raise SystemExit("verified assets belong to another release")
