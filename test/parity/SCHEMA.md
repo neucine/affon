@@ -31,4 +31,90 @@ A run records its target machine, software and binary identity, selected cases, 
 
 Active runs save one `result.json` per case: the case and its hash, target and binary identity, numerical result, raw operator and Program peer reports with Affon and peer timing samples, and an optional baseline comparison. A numerical failure skips timing and still saves the file. Catalog runs place these results under case-ID paths and write a short `index.json`. Previously saved historical reports keep their older layout and links.
 
+Schema version 2 also makes each case result a self-contained history
+record. There is no separate run record or generated run ID. Results can be
+grouped later by exact timestamp, source revision, catalog hash, and target.
+Schema version 1 results remain valid.
+
+```json
+{
+  "schema_version": 2,
+  "recorded_at": "2026-12-04T06:40:12Z",
+  "catalog_sha256": "...",
+  "catalog_case_count": 11948,
+  "selected_case_count": 66,
+  "selection_mode": "filtered",
+  "timing_protocol": "device-completion-no-readback-v1",
+  "source": {
+    "affon": {
+      "version": "0.4.2",
+      "commit": "...",
+      "dirty": false,
+      "patch_sha256": null
+    },
+    "tensor": {
+      "version": "0.1.0",
+      "commit": "...",
+      "dirty": false,
+      "patch_sha256": null
+    },
+    "cyna": {
+      "version": "cyna 0.6.1-beta.1",
+      "executable_sha256": "...",
+      "commit": null
+    }
+  },
+  "provenance": {
+    "timestamp_source": "exact",
+    "source_identity": "exact",
+    "catalog_source": "runner",
+    "timing_protocol_source": "report"
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `recorded_at` | UTC time when the case result was created. |
+| `catalog_sha256` | Hash of the input catalog file. For one case, this is the hash of that case file. |
+| `catalog_case_count` | Number of cases in the input catalog before `--cell` filtering. |
+| `selected_case_count` | Number of cases selected for this execution. |
+| `selection_mode` | `single`, `catalog`, or `filtered`. |
+| `timing_protocol` | Stable name for the timing boundary. Raw timing scope remains in each peer report. |
+| `source` | Source checkout and compiler identity used for the run. |
+| `provenance` | Whether each field came from the result, a friendly external record, or an inferred fallback. |
+
+`catalog_sha256` is the identity of the catalog file, not a Cartesian
+product and not a hash of the selected subset. `selection_mode: "filtered"`
+records that a focused run came from a larger catalog even though that case
+result does not list the unselected cases.
+
+The source `commit` identifies the checkout head. `dirty` records whether
+that checkout had local changes. When changes existed, `patch_sha256` hashes
+the tracked diff together with the status entries, including untracked paths;
+the binary hash and raw samples remain the authoritative record of what ran.
+The installed Cyna compiler is identified by version and executable hash.
+Set `CYNA_SOURCE_ROOT` when the compiler is built from a source checkout to
+also record its Git revision.
+
+## Historical versions
+
+Version 1 results do not contain `recorded_at`, source revisions, or catalog
+counts. They must not be rewritten with guessed values. The history migration
+command reads version 1 and version 2 results and emits a normalized JSONL
+index:
+
+```sh
+python3 test/parity/history.py /path/to/affon-evidence \
+  --output /path/to/affon-parity-history.jsonl
+```
+
+For old results, the migration uses the filesystem modification time and marks
+`timestamp_source: "filesystem_mtime"`. It reads a nearby `index.json` for the
+catalog hash, including the old `source_catalog_sha256` spelling. It applies
+source commits from a nearby manifest only when that manifest applies to the
+result path. Otherwise the source identity remains `unknown`. Timing protocol
+is derived from the embedded timing scopes. The migration never changes a
+retained `result.json`.
+
 A check status is an **outcome**, not a case dimension. Run outcomes include passed, incorrect, and error. Coverage reporting separately classifies a planned cell as supported, unsupported, not applicable, or unknown. A passing timing check records samples; it does not accept a performance baseline.

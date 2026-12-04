@@ -27,11 +27,28 @@ class RunCaseTest(unittest.TestCase):
         probes = runner.load('probe_for_test', 'probe-capabilities.py')
         path = self.case_file('metal')
         args = SimpleNamespace(case=path, catalog=None, cell=[])
-        catalog, cases, source_hash = runner.selected_cases(args, probes)
-        self.assertEqual(len(cases), 1)
-        self.assertEqual(cases[0]['id'], 'metal/f32/add/small_dense')
-        self.assertEqual(catalog['cases'], cases)
-        self.assertEqual(len(source_hash), 64)
+        selection = runner.selected_cases(args, probes)
+        self.assertEqual(len(selection.cases), 1)
+        self.assertEqual(selection.cases[0]['id'], 'metal/f32/add/small_dense')
+        self.assertEqual(selection.catalog['cases'], selection.cases)
+        self.assertEqual(selection.mode, 'single')
+        self.assertEqual(selection.catalog_case_count, 1)
+        self.assertEqual(selection.selected_case_count, 1)
+        self.assertEqual(len(selection.catalog_sha256), 64)
+
+    def test_catalog_filter_records_full_and_selected_counts(self):
+        probes = runner.load('probe_for_test', 'probe-capabilities.py')
+        case = json.loads(self.case_file('cpu').read_text())
+        second = {**case, 'id': 'cpu/f32/add/second_dense'}
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = Path(directory) / 'catalog.json'
+            catalog.write_text(json.dumps({'schema_version': 1, 'suite': 'affon_capability_probes',
+                                           'cases': [case, second]}))
+            selection = runner.selected_cases(
+                SimpleNamespace(case=None, catalog=catalog, cell=[case['id']]), probes)
+        self.assertEqual(selection.mode, 'filtered')
+        self.assertEqual(selection.catalog_case_count, 2)
+        self.assertEqual(selection.selected_case_count, 1)
 
     def test_case_file_rejects_a_list_and_catalog_filter_rejects_missing_id(self):
         probes = runner.load('probe_for_test', 'probe-capabilities.py')
@@ -79,11 +96,25 @@ class RunCaseTest(unittest.TestCase):
                                        rounds=2, baseline=baseline, timing_factor=1.5)
             with patch.dict('sys.modules', {'torch': SimpleNamespace(__version__='2.0')}), \
                     patch.object(runner, 'load', side_effect=load), \
+                    patch.object(runner, 'capture_source_identity', return_value={
+                        'affon': {'commit': 'a' * 40, 'dirty': False},
+                        'tensor': {'commit': 'b' * 40, 'dirty': False},
+                        'cyna': {'version': 'cyna test', 'executable_sha256': 'c' * 64},
+                    }), \
                     patch.object(runner, 'target_for', return_value='same-target'), \
                     patch.object(runner.subprocess, 'run', side_effect=subprocess_run):
                 runner.run(args(base / 'first'))
                 runner.run(args(base / 'second', base / 'first'))
             result = json.loads((base / 'second/result.json').read_text())
+            self.assertEqual(result['schema_version'], 2)
+            self.assertTrue(result['recorded_at'].endswith('Z'))
+            self.assertEqual(result['selection_mode'], 'single')
+            self.assertEqual(result['catalog_case_count'], 1)
+            self.assertEqual(result['selected_case_count'], 1)
+            self.assertEqual(result['timing_protocol'],
+                             runner.TIMING_PROTOCOL)
+            self.assertEqual(result['provenance']['timestamp_source'], 'exact')
+            self.assertEqual(result['provenance']['source_identity'], 'exact')
             self.assertEqual(result['peer_version'], '2.0')
             self.assertEqual(result['timing']['operator_peer']['ratio'], 1.1)
             self.assertEqual(result['timing']['operator_peer']['report']['affon_samples_ms'], [1.0, 1.1, 1.2])
@@ -114,6 +145,7 @@ class RunCaseTest(unittest.TestCase):
 
             with patch.dict('sys.modules', {'torch': SimpleNamespace(__version__='2.0')}), \
                     patch.object(runner, 'load', side_effect=load), \
+                    patch.object(runner, 'capture_source_identity', return_value={}), \
                     patch.object(runner, 'target_for', return_value='same-target'), \
                     patch.object(runner.subprocess, 'run', side_effect=subprocess_run):
                 with self.assertRaises(SystemExit) as stopped:
@@ -137,15 +169,20 @@ class RunCaseTest(unittest.TestCase):
             args = SimpleNamespace(case=None, catalog=catalog, cell=[], binary=binary,
                                    output_dir=base / 'batch', iterations=2, samples=3,
                                    rounds=2, baseline=None, timing_factor=1.5)
-            def fake_run(args, selected, destination, baseline):
+            def fake_run(args, selected, destination, baseline, selection, source):
                 result = {'passed': selected['id'] == case['id']}
                 (destination / 'result.json').write_text(json.dumps(result))
                 return result
-            with patch.object(runner, 'run_one', side_effect=fake_run) as calls:
+            with patch.object(runner, 'capture_source_identity', return_value={}), \
+                    patch.object(runner, 'run_one', side_effect=fake_run) as calls:
                 with self.assertRaises(SystemExit) as stopped:
                     runner.run(args)
             self.assertEqual(stopped.exception.code, 1)
             index = json.loads((base / 'batch/index.json').read_text())
+            self.assertEqual(index['schema_version'], 2)
+            self.assertEqual(index['catalog_case_count'], 2)
+            self.assertEqual(index['selected_case_count'], 2)
+            self.assertEqual(index['selection_mode'], 'catalog')
             self.assertEqual(len(index['cases']), 2)
             self.assertEqual(index['cases'][0]['result'],
                              'cpu/f32/add/small_dense/result.json')

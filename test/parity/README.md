@@ -25,7 +25,7 @@ python3 test/parity/run.py \
   --output-dir .tmp/parity-add-small-NEW-RUN
 ```
 
-Use a fresh output directory for each run. It contains one `result.json` with the case, numerical check, raw Affon and peer timing samples, binary hash, peer version, target, and measurement settings. Keep that file for reports or later comparisons.
+Use a fresh output directory for each run. It contains one `result.json` with the case, numerical check, raw Affon and peer timing samples, binary hash, peer version, target, and measurement settings. Current results also record an exact UTC timestamp, Affon, Tensor, and Cyna source identity, the full catalog hash and size, the selected case count, the selection mode, and the timing protocol. A case result is the history record, so reports do not need a separate run ID.
 
 To compare with an earlier run on the same target, add `--baseline PATH/TO/EARLIER-RUN`. The comparison is saved in the new `result.json`. It compares timing only when the target, case definition, peer version, and measurement settings match. Timing suspects are reported; correctness failures fail the command. Review a baseline before using it. The runner never changes the baseline.
 
@@ -46,6 +46,27 @@ python3 test/parity/run.py .tmp/my-cases.json \
 ```
 
 Use `--cell ID` to select one or more exact case IDs. Each selected case writes the same `result.json` as a single case, under a directory named by its ID. `index.json` lists the results. A prior batch directory passed with `--baseline` compares matching case paths.
+
+## Build the history index
+
+Old evidence stays in its original files. Normalize version 1 and version 2
+case results into one JSONL file outside the evidence root:
+
+```sh
+python3 test/parity/history.py /path/to/affon-evidence \
+  --output /path/to/affon-parity-history.jsonl
+```
+
+The history record keeps the source `result.json` path and hash, so a report can
+always trace a row back to the original evidence. For version 1 files, the
+timestamp is the filesystem modification time and is marked as inferred. Source
+commits are copied from an applicable manifest when one exists. Missing
+metadata stays missing rather than being filled with a guess. See [the result
+fields](SCHEMA.md#historical-versions) for the full migration rules.
+
+The command reads results in parallel by default. Use `--jobs 1` when a
+serial scan is easier to inspect or the evidence is on a device that dislikes
+parallel reads.
 
 ## Extend an operation
 
