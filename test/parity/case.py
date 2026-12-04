@@ -92,6 +92,6 @@ def relative_tolerance(case):
     """Return the one relative tolerance used by correctness and timing checks."""
     if case['dtype'] == 'bf16':
         return 0.02
-    if case['op'] in {'variance_axis', 'std_axis', 'quantized_matmul'}:
+    if case['op'] in {'variance_axis', 'std_axis'}:
         return 1e-5
     return 2e-6
