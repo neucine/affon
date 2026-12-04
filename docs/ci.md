@@ -3,9 +3,26 @@
 The [Affon Buildkite pipeline](https://buildkite.com/neucine/affon-ci) runs a short
 Mac check for ordinary branch and pull request commits. Release builds produce
 one archive each for macOS arm64, Linux x64, and Windows x64. The macOS binary
-contains CPU and Metal providers; Linux contains CPU and CUDA; Windows contains
-CPU. CUDA runtime libraries are loaded when the Linux host has them. The CPU
-isolation profile is only a test build and is never uploaded as a release asset.
+contains CPU and Metal providers. Linux and Windows each contain CPU and CUDA
+providers. CUDA libraries are loaded at runtime, so CPU Sessions work without
+an NVIDIA installation. The CPU isolation profile is only a test build and is
+never uploaded as a release asset.
+
+Each job builds from its own manifest on its own host:
+
+| Host | Manifest | Providers |
+| --- | --- | --- |
+| macOS arm64 | `cyna.macos.toml` | CPU, Metal |
+| Linux x64 | `cyna.linux.toml` | CPU, CUDA |
+| Windows x64 | `cyna.windows.toml` | CPU, CUDA |
+
+There is no cross-platform target in a platform manifest and no CPU-only or
+accelerator-only user download.
+
+The platform build and test helpers build only on their matching host.
+`tools/release.sh` also rejects a release platform that differs from the
+current host, so CI cannot accidentally publish a native binary under another
+platform's name.
 
 The release helper selects the matching platform manifest before building,
 regardless of a developer's last local test profile. All three release jobs

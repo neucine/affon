@@ -15,7 +15,7 @@ mutability class.
 
 | Variable | Field | Mutability | Default | Values |
 | --- | --- | --- | --- | --- |
-| `AFFON_DEVICE` | `device.default` | startup | auto-detected (`metal` on macOS when available, `cuda` on other platforms when available, otherwise `cpu`) | `cpu`, `metal`, `cuda` |
+| `AFFON_DEVICE` | `device.default` | startup | `auto` | `auto`, `cpu`, `metal`, `cuda`, `cuda:N` |
 | `AFFON_CUDA_DEVICE` | CUDA device ordinal | startup | `0` | non-negative integer |
 | `AFFON_NATIVE_STACK_TRACE` | `debug.native_stack_trace` | runtime | `false` | boolean |
 | `AFFON_METAL_THREADGROUP_SIZE` | `device.metal.threadgroup_size` | startup | `256` | positive integer |
@@ -75,13 +75,16 @@ pool budget.
 
 ## Examples
 
-When `AFFON_DEVICE` is unset, Affon detects a usable accelerator on startup:
+When `AFFON_DEVICE` is unset, Affon uses the `auto` target policy. It checks the
+providers packaged for the host before compiling a Program:
 
-- CUDA is selected when the dynamically loaded CUDA runtime reports a usable
-  device.
-- CPU is the fallback when CUDA is unavailable.
+- Metal is selected on macOS when the packaged provider is available.
+- CUDA is selected on Linux or Windows when the dynamically loaded CUDA
+  runtime reports a usable device.
+- CPU is selected when no packaged accelerator is available.
 
 Set `AFFON_DEVICE=cpu` to force CPU, or explicitly select `cuda` or `cuda:N`.
+An explicit unavailable target fails; it is not replaced with CPU.
 
 For normal CLI commands, Affon prints the selected device, selection source, and
 platform once to stderr at startup. `affon --version` remains machine-friendly

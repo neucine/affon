@@ -9,22 +9,18 @@ Build and run it from the Affon repository root:
 
 ```sh
 CYNA_BIN="${CYNA_BIN:-cyna}"
+./tools/configure-platform.sh macos
 "$CYNA_BIN" build . --build default --output build/affon
 AFFON_ROOT="$PWD" build/affon examples/first-program.ts
 ```
 
-On Windows, use the `windows` build config so Cyna selects the installed GNU
-target and its system libraries:
+Use `linux` instead of `macos` on Linux and `windows` instead of `macos` on
+Windows. Those profiles select the matching host manifest. Every build uses
+the `default` target inside that manifest:
 
 ```sh
-cyna build . --build windows --output build/affon
-```
-
-On Linux, use the `linux` config. It omits Apple-only Metal sources while
-keeping the CUDA and CPU backends available:
-
-```sh
-cyna build . --build linux --output build/affon
+./tools/configure-platform.sh linux
+cyna build . --build default --output build/affon
 ```
 
 The executable installs Affon's TypeScript modules in Hao's embedded QuickJS

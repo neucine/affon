@@ -120,19 +120,12 @@ host_arch() {
   esac
 }
 
-cyna_build_config() {
-  case "$(host_os)" in
-    darwin) printf 'default\n' ;;
-    linux) printf 'linux\n' ;;
-    windows) printf 'windows\n' ;;
-  esac
-}
-
 select_platform_manifest() {
+  assert_native_release_platform
   case "$(host_os)" in
-    darwin) run "$ROOT/tools/configure-provider.sh" macos ;;
-    linux) run "$ROOT/tools/configure-provider.sh" linux ;;
-    windows) run "$ROOT/tools/configure-provider.sh" windows ;;
+    darwin) run "$ROOT/tools/configure-platform.sh" macos ;;
+    linux) run "$ROOT/tools/configure-platform.sh" linux ;;
+    windows) run "$ROOT/tools/configure-platform.sh" windows ;;
   esac
 }
 
@@ -146,6 +139,14 @@ release_platform() {
   else
     printf '%s-%s\n' "$(host_os)" "$(host_arch)"
   fi
+}
+
+assert_native_release_platform() {
+  local expected actual
+  expected="$(host_os)-$(host_arch)"
+  actual="$(release_platform)"
+  [ "$actual" = "$expected" ] || \
+    fail "release platform $actual must match this host ($expected)"
 }
 
 is_windows_release() {
@@ -228,7 +229,7 @@ run_checks() {
   require_install_script
 
   select_platform_manifest
-  run "$CYNA_BIN" build "$ROOT" --build "$(cyna_build_config)" --output "$(checkout_binary)"
+  run "$CYNA_BIN" build "$ROOT" --build default --output "$(checkout_binary)"
   assert_checkout_binary
 
   if [ "$SKIP_TESTS" != "1" ]; then
@@ -255,7 +256,7 @@ build_artifacts() {
   binary_asset="$DIST_DIR/$(binary_asset_name)"
 
   select_platform_manifest
-  run "$CYNA_BIN" build "$ROOT" --build "$(cyna_build_config)" --output "$(checkout_binary)"
+  run "$CYNA_BIN" build "$ROOT" --build default --output "$(checkout_binary)"
   assert_checkout_binary
 
   rm -rf "$DIST_DIR"

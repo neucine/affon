@@ -2,6 +2,7 @@ import telemetry from "std:telemetry"
 import { describe, expect, test } from "std:test"
 import { add, cross_entropy, dense_cross_entropy, div, dot, embedding, gather, gelu, index_select, log_softmax_nll, matmul, mul, neg, permute, quantized_matmul, reduce_to_shape, reshape, scatter_add, sin, slice, squeeze, sub, sum, topk, transpose, unsqueeze } from "affon:ops"
 import { Session, Tensor, program } from "affon:core"
+import { testOn } from "../../devices.ts"
 
 describe("Session target selection", () => {
   test("keeps explicit CPU and unavailable accelerator requests terminal", () => {
@@ -33,6 +34,14 @@ describe("Session target selection", () => {
     expect(evidence.target_policy).toBe("auto")
     expect(evidence.selection_reason).toBe(session.selectionReason)
     result.dispose(); x.dispose(); y.dispose(); executable.dispose(); session.dispose()
+  })
+
+  testOn("cuda")("keeps an explicit CUDA ordinal through provider resolution", () => {
+    const session = new Session({ device: "cuda:0" })
+    expect(session.device).toBe("cuda:0")
+    expect(session.targetPolicy).toBe("cuda:0")
+    expect(session.selectionReason).toBe("explicit request")
+    session.dispose()
   })
 })
 

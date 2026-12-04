@@ -76,8 +76,9 @@ Program in a CPU Session when you need a compatibility baseline.
 
 ## CUDA requirements
 
-CUDA execution currently targets Linux with a working NVIDIA driver, NVRTC, and
-cuBLAS. `AFFON_CUDA_DEVICE` selects the process CUDA ordinal before startup.
+Affon packages CUDA with its Linux and Windows distributions. CUDA execution is
+currently verified on Linux with a working NVIDIA driver, NVRTC, and cuBLAS.
+`AFFON_CUDA_DEVICE` selects the process CUDA ordinal before startup.
 Use `cuda:N` in a Session device when the runtime and installation support that
 ordinal. Simultaneous multi-device execution is not a documented contract.
 

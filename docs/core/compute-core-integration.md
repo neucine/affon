@@ -6,9 +6,21 @@ repository is `neucine/tensor`. Build the
 runtime from the repository root:
 
 ```sh
-./tools/configure-provider.sh macos   # use linux on Linux, windows on Windows
+./tools/configure-platform.sh macos
 cyna build . --build default --output build/affon
 ```
+
+There is one distribution manifest for each supported host:
+
+| Host | Manifest | Included Tensor providers |
+| --- | --- | --- |
+| macOS arm64 | `cyna.macos.toml` | CPU and Metal |
+| Linux x64 | `cyna.linux.toml` | CPU and CUDA |
+| Windows x64 | `cyna.windows.toml` | CPU and CUDA |
+
+The manifest is host-specific. It does not carry cross-compilation targets or
+providers for another platform. `cyna.portable.toml` is an internal CPU-only
+isolation build; it is never published as a product distribution.
 
 Hao hosts the TypeScript modules in its embedded QuickJS runtime. Affon
 registers its native compute and checkpoint modules with that runtime, and
@@ -18,8 +30,9 @@ process. Compiled Programs remain owned by their Affon executable and are reused
 across runs.
 
 Sessions execute through `tensor` on CPU, Metal, or CUDA. `new Session()`
-uses `auto`: it checks packaged providers in Metal, CUDA, CPU order and chooses
-one before compilation. `session.device` is the chosen target;
+uses `auto`: it checks the providers packaged for that host in Metal, CUDA,
+CPU order and chooses one before compilation. `session.device` is the chosen
+target;
 `session.targetPolicy` and `session.selectionReason` explain the choice.
 `runtimeEvidence()` records all three values. An explicit device is never
 replaced if it cannot start, and a failed accelerator run does not retry on CPU.

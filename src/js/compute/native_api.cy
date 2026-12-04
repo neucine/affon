@@ -10,7 +10,7 @@ import {
     default_search_limits,
     error_name
 } from tensor;
-import affon_provider.provider as platform_provider;
+import .platform as platform_provider;
 import { env_get } from std.process;
 import { Metric, MetricKind, MetricUnit } from std.telemetry;
 import { monotonic_ns } from std.time;
