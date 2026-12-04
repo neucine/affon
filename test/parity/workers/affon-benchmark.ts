@@ -137,8 +137,15 @@ try {
       if (profile) {
         session.resetEvidence()
         const start = performance.now()
-        const selected = run()
+        const selectedResult = executable.run(runInputs)
         const elapsedMs = performance.now() - start
+        let selected: number[]
+        try {
+          outputShape ??= selectedResult.shape
+          outputDtype ??= selectedResult.dtype
+          const raw = selectedResult.to_array() as any
+          selected = (Array.isArray(raw) ? raw.flat(Infinity) : [raw]) as number[]
+        } finally { selectedResult.dispose() }
         const evidence = session.runtimeEvidence(executable) as any
         if (evidence.schema_version !== 3 || evidence.dropped_event_count !== 0)
           throw Error(`incomplete runtime evidence: schema=${evidence.schema_version}, dropped=${evidence.dropped_event_count}`)
@@ -150,13 +157,12 @@ try {
           selected_path: path, executable_explanation: executable.explain(), runtime_evidence: evidence,
           observation: { compute_timing: 'invocation', bridge_timing: true, profiler_markers: true,
             capture_records: captureRecords, dropped_event_count: evidence.dropped_event_count },
-          timing_scope: 'one warmed Program run, full host readback and output disposal; includes observation overhead' }))
+          timing_scope: 'one warmed Program run with observation overhead; host materialization and disposal excluded' }))
       } else {
       const samples_ms: number[] = []
       const execution_ms: number[] = []
       const readback_ms: number[] = []
       for (let sample = 0; sample < samples; sample++) {
-        const start = performance.now()
         let execution = 0, readback = 0
         for (let iteration = 0; iteration < iterations; iteration++) {
           let phase = performance.now()
@@ -167,7 +173,7 @@ try {
           readback += performance.now() - phase
           result.dispose()
         }
-        samples_ms.push((performance.now() - start) / iterations)
+        samples_ms.push(execution / iterations)
         execution_ms.push(execution / iterations)
         readback_ms.push(readback / iterations)
       }

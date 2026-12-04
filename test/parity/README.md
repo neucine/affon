@@ -1,6 +1,6 @@
 # Parity tests
 
-A parity case names one workload. Its run checks Affon output against an independent reference, then checks output and timing against a peer doing the same work. Timing runs only after the numerical check passes. A failed check still saves its result and makes the command fail.
+A parity case names one workload. Its run checks Affon output against an independent reference, then checks output and timing against a peer doing the same work. The reported timing measures execution through device completion. Full host materialization with `to_array()` or `tolist()` is recorded separately and does not affect the timing ratio. Timing runs only after the numerical check passes. A failed check still saves its result and makes the command fail.
 
 ## Add and run one case
 

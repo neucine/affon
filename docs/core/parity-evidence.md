@@ -12,6 +12,11 @@ This page records a full sweep of Affon's Cyna-native compute path against PyTor
 - Resumable sweep with three phases: capability probe, operator peer, Program peer.
 - 10 iterations per sample, 5 samples, 3 rounds. Ratios are Affon elapsed time divided by PyTorch elapsed time, so lower is better. Timing covers a resident operation, a synchronized host materialization, and output allocation and disposal.
 
+This historical baseline includes host materialization in its ratios. Current
+parity runs exclude `to_array()` and `tolist()` from the timing ratio and
+record that work separately. Re-run the baseline before comparing timings
+across the two protocols.
+
 ## Coverage
 
 | Target | Cases | Numerical correct | Terminal unsupported | Operator passed | Program passed |

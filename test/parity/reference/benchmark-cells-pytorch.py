@@ -283,15 +283,14 @@ def pytorch(case, iterations, samples, kind="operator_peer"):
     samples_ms = []
     execution_ms, readback_ms = [], []
     for _ in range(samples):
-        if device == "mps":
-            torch.mps.synchronize()
-        elif device == "cuda":
-            torch.cuda.synchronize()
-        start = time.perf_counter_ns()
         execution = readback = 0
         for _ in range(iterations):
             phase = time.perf_counter_ns()
             result = operation()
+            if device == "mps":
+                torch.mps.synchronize()
+            elif device == "cuda":
+                torch.cuda.synchronize()
             execution += time.perf_counter_ns() - phase
             phase = time.perf_counter_ns()
             if op == 'topk':
@@ -299,7 +298,7 @@ def pytorch(case, iterations, samples, kind="operator_peer"):
             else:
                 result.tolist()
             readback += time.perf_counter_ns() - phase
-        samples_ms.append((time.perf_counter_ns() - start) / iterations / 1e6)
+        samples_ms.append(execution / iterations / 1e6)
         execution_ms.append(execution / iterations / 1e6)
         readback_ms.append(readback / iterations / 1e6)
     return {"output_count": len(output), "output_shape": output_shape, "output_dtype": output_dtype,
@@ -366,15 +365,15 @@ def one(binary, case, iterations, samples, rounds, target, kind="operator_peer")
                              **({"extra_input_sha256": hashlib.sha256(json.dumps(bias_fixture, separators=(",", ":")).encode()).hexdigest()}
                                 if bias_fixture is not None else {})}
                             if kind == "program_peer" else {}),
-                         "timing_scope": ("resident quantized matmul with PyTorch GPU bit unpack, affine dequantization and matmul; synchronized host materialization included; diagnostic cross-implementation timing"
+                         "timing_scope": ("resident quantized matmul with PyTorch GPU bit unpack, affine dequantization and matmul; operation invocation and device completion included; host materialization excluded; diagnostic cross-implementation timing"
                                           if case['op'] == 'quantized_matmul' else
-                                          "resident stable top-k via PyTorch full stable sort then narrow; synchronized host materialization included; diagnostic cross-implementation timing"
+                                          "resident stable top-k via PyTorch full stable sort then narrow; operation invocation and device completion included; host materialization excluded; diagnostic cross-implementation timing"
                                           if case['op'] == 'topk' else
-                                          "resident scatter-add with PyTorch invalid-index masking; synchronized host materialization included; diagnostic cross-implementation timing"
+                                          "resident scatter-add with PyTorch invalid-index masking; operation invocation and device completion included; host materialization excluded; diagnostic cross-implementation timing"
                                           if case['op'] == 'scatter_add' else
-                                          "resident two-operation Program, synchronized full host materialization, output allocation and disposal included"
+                                          "resident two-operation Program, operation invocation and device completion included; host materialization excluded"
                                           if kind == "program_peer" else
-                                          "resident operation, synchronized full host materialization, output allocation and disposal included"),
+                                          "resident operation, operation invocation and device completion included; host materialization excluded"),
                          "optimization_level": "safe", "input_sha256": fixture,
                          "iterations_per_sample": iterations, "warmup_calls": 20,
                          "affon_clock": "performance.now", "peer_clock": "time.perf_counter_ns",

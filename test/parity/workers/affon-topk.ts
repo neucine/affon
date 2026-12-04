@@ -74,7 +74,6 @@ try {
       for (let i = 0; i < warmup; i++) run()
       const samples_ms: number[] = [], execution_ms: number[] = [], readback_ms: number[] = []
       for (let i = 0; i < samples; i++) {
-        const start = performance.now()
         let execution = 0, readback = 0
         for (let j = 0; j < iterations; j++) {
           let phase = performance.now()
@@ -85,7 +84,7 @@ try {
           readback += performance.now() - phase
           pair[0].dispose(); pair[1].dispose()
         }
-        samples_ms.push((performance.now() - start) / iterations)
+        samples_ms.push(execution / iterations)
         execution_ms.push(execution / iterations)
         readback_ms.push(readback / iterations)
       }
