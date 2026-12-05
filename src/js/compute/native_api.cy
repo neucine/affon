@@ -7,6 +7,7 @@ import {
     OptimizationGoal,
     ResidualPolicy,
     SliceRange,
+    Tensor,
     default_search_limits,
     error_name
 } from tensor;

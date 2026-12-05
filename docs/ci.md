@@ -26,8 +26,8 @@ platform's name.
 
 The release helper selects the matching platform manifest before building,
 regardless of a developer's last local test profile. All three release jobs
-must use a Cyna compiler with the opaque Tensor ABI (`tensor-abi = "1"`)
-and support for package-root imports such as `import tensor as t;`.
+must use a Cyna compiler with `SharedHandle` protocol support for
+`@ownership.shared`, plus package-root imports such as `import tensor as t;`.
 
 ## Prepare a release
 

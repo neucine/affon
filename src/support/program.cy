@@ -14,6 +14,7 @@ import {
     SearchLimits,
     SliceRange,
     StateId,
+    Tensor,
     TensorSpec,
     bf16_spec,
     builder,

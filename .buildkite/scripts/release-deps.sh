@@ -5,7 +5,7 @@ set -euo pipefail
 
 source_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 hao_pin=768ba450cc65aa42cc9a42b6983fe5301d375ab7
-compute_pin=dcba5588eb5bf9908a7823acabad40f43feda5d5
+compute_pin=9036480880059c7a884f24f2540b67be19ec68dc
 
 check_current_pin() {
   local repo="$1" branch="$2" pin="$3" branch_tip
