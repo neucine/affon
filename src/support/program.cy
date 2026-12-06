@@ -172,17 +172,17 @@ pub fn tensor_bytes(value: Tensor): List<u8> {
     switch tensor_data(value) {
         .f32(values) => {
             for item in values[..] {
-                append_u32(&result, item as! u32);
+                append_u32(&result, item as~ u32);
             }
         }
         .f64(values) => {
             for item in values[..] {
-                append_u64(&result, item as! u64);
+                append_u64(&result, item as~ u64);
             }
         }
         .i64(values) => {
             for item in values[..] {
-                append_u64(&result, item as! u64);
+                append_u64(&result, item as~ u64);
             }
         }
         .u32(values) => {
@@ -203,18 +203,18 @@ fn tensor_spec(selected_dtype: DType,
     dimensions: []const usize
 ): TensorSpec ! ComputeError {
     if selected_dtype == DType.f32 {
-        return try f32_spec(dimensions);
+        return f32_spec(dimensions)!;
     }
     if selected_dtype == DType.f64 {
-        return try f64_spec(dimensions);
+        return f64_spec(dimensions)!;
     }
     if selected_dtype == DType.i64 {
-        return try i64_spec(dimensions);
+        return i64_spec(dimensions)!;
     }
     if selected_dtype == DType.u32 {
-        return try u32_spec(dimensions);
+        return u32_spec(dimensions)!;
     }
-    return try bf16_spec(dimensions);
+    return bf16_spec(dimensions)!;
 }
 
 fn append_u16(output: &List<u8>, value: u16): void {
@@ -257,7 +257,7 @@ fn round_shift(value: u64, shift: u32): u64 {
 }
 
 fn f32_bits(value: f64): u32 {
-    const bits = value as! u64;
+    const bits = value as~ u64;
     const sign = ((bits >> 32) & 0x80000000) as u32;
     const exponent = ((bits >> 52) & 0x7ff) as i64;
     const fraction = bits & 0x000fffffffffffff;
@@ -305,10 +305,10 @@ fn append_number(output: &List<u8>, selected_dtype: DType,
         .f32 => {
             append_u32(output, f32_bits(value));
         }
-        .f64 => append_u64(output, value as! u64);
+        .f64 => append_u64(output, value as~ u64);
         .i64 => {
             const narrowed = value as i64;
-            append_u64(output, narrowed as! u64);
+            append_u64(output, narrowed as~ u64);
         }
         .u32 => {
             const narrowed = value as u32;
@@ -332,7 +332,7 @@ fn add_constant(program_builder: &ProgramBuilder,
     node: &const ProgramNodeInput, spec: TensorSpec
 ): usize ! ComputeError {
     var bytes: List<u8> = list<u8>();
-    const count = try node.spec.element_count();
+    const count = node.spec.element_count()!;
     if node.constant_bytes is values {
         if values.len() != count * dtype_width(node.spec.dtype) {
             throw invalid();
@@ -352,10 +352,10 @@ fn add_constant(program_builder: &ProgramBuilder,
     if bytes.len() != count * dtype_width(node.spec.dtype) {
         throw invalid();
     }
-    return try program_builder.add_bytes_constant(
+    return program_builder.add_bytes_constant(
         spec,
         bytes.view()
-    );
+    )!;
 }
 
 fn operand(node: &const ProgramNodeInput, index: usize): usize ! ComputeError {
@@ -375,219 +375,219 @@ fn mapped_id(mapped: []const usize, source: usize): usize ! ComputeError {
 fn add_operation(builder: &ProgramBuilder, node: &const ProgramNodeInput,
     mapped: []const usize
 ): usize ! ComputeError {
-    const tag = try require_op(node.op);
+    const tag = require_op(node.op)!;
     const options = &node.options;
     if tag == OpTag.add or tag == OpTag.sub or tag == OpTag.mul or
     tag == OpTag.div or tag == OpTag.eq or tag == OpTag.lt or
     tag == OpTag.gt or tag == OpTag.matmul or tag == OpTag.dot {
-        return try builder.add_op(
+        return builder.add_op(
             tag,
-            try mapped_id(mapped, try operand(node, 0)),
-            try mapped_id(mapped, try operand(node, 1))
-        );
+            mapped_id(mapped, operand(node, 0)!)!,
+            mapped_id(mapped, operand(node, 1)!)!
+        )!;
     }
     if tag == OpTag.abs or tag == OpTag.neg or tag == OpTag.sign or
     tag == OpTag.relu or tag == OpTag.exp or tag == OpTag.log or
     tag == OpTag.sqrt or tag == OpTag.sigmoid or tag == OpTag.silu or
     tag == OpTag.tanh or tag == OpTag.erf or tag == OpTag.gelu or
     tag == OpTag.sin or tag == OpTag.cos {
-        return try builder.add_unary(
+        return builder.add_unary(
             tag,
-            try mapped_id(mapped, try operand(node, 0))
-        );
+            mapped_id(mapped, operand(node, 0)!)!
+        )!;
     }
     if tag == OpTag.sum_all or tag == OpTag.mean_all or
     tag == OpTag.min_all or tag == OpTag.max_all or
     tag == OpTag.variance_all or tag == OpTag.std_all or
     tag == OpTag.argmin_all or tag == OpTag.argmax_all {
-        return try builder.add_reduce_all(
+        return builder.add_reduce_all(
             tag,
-            try mapped_id(mapped, try operand(node, 0)),
+            mapped_id(mapped, operand(node, 0)!)!,
             options.keep_dims
-        );
+        )!;
     }
     if tag == OpTag.sum_axis or tag == OpTag.mean_axis or
     tag == OpTag.min_axis or tag == OpTag.max_axis or
     tag == OpTag.variance_axis or tag == OpTag.std_axis or
     tag == OpTag.argmin_axis or tag == OpTag.argmax_axis {
-        return try builder.add_reduce_axis(
+        return builder.add_reduce_axis(
             tag,
-            try mapped_id(mapped, try operand(node, 0)),
-            try require_usize(options.axis),
+            mapped_id(mapped, operand(node, 0)!)!,
+            require_usize(options.axis)!,
             options.keep_dims
-        );
+        )!;
     }
     if tag == OpTag.softmax or tag == OpTag.log_softmax {
-        return try builder.add_softmax(
+        return builder.add_softmax(
             tag,
-            try mapped_id(mapped, try operand(node, 0)),
-            try require_usize(options.axis)
-        );
+            mapped_id(mapped, operand(node, 0)!)!,
+            require_usize(options.axis)!
+        )!;
     }
     if tag == OpTag.reshape {
-        return try builder.add_reshape(
-            try mapped_id(mapped, try operand(node, 0)),
+        return builder.add_reshape(
+            mapped_id(mapped, operand(node, 0)!)!,
             node.spec.dimensions[..]
-        );
+        )!;
     }
     if tag == OpTag.reduce_to_shape {
-        return try builder.add_reduce_to_shape(
-            try mapped_id(mapped, try operand(node, 0)),
+        return builder.add_reduce_to_shape(
+            mapped_id(mapped, operand(node, 0)!)!,
             node.spec.dimensions[..]
-        );
+        )!;
     }
     if tag == OpTag.permute {
         if options.axes is axes {
-            return try builder.add_permute(
-                try mapped_id(mapped, try operand(node, 0)),
+            return builder.add_permute(
+                mapped_id(mapped, operand(node, 0)!)!,
                 axes[..]
-            );
+            )!;
         }
         throw invalid();
     }
     if tag == OpTag.transpose {
         if options.permutation is axes {
-            return try builder.add_transpose_permutation(
-                try mapped_id(mapped, try operand(node, 0)),
+            return builder.add_transpose_permutation(
+                mapped_id(mapped, operand(node, 0)!)!,
                 axes[..]
-            );
+            )!;
         }
-        return try builder.add_transpose(
-            try mapped_id(mapped, try operand(node, 0))
-        );
+        return builder.add_transpose(
+            mapped_id(mapped, operand(node, 0)!)!
+        )!;
     }
     if tag == OpTag.squeeze {
-        return try builder.add_squeeze(
-            try mapped_id(mapped, try operand(node, 0)),
+        return builder.add_squeeze(
+            mapped_id(mapped, operand(node, 0)!)!,
             options.axis
-        );
+        )!;
     }
     if tag == OpTag.unsqueeze {
-        return try builder.add_unsqueeze(
-            try mapped_id(mapped, try operand(node, 0)),
-            try require_usize(options.axis)
-        );
+        return builder.add_unsqueeze(
+            mapped_id(mapped, operand(node, 0)!)!,
+            require_usize(options.axis)!
+        )!;
     }
     if tag == OpTag.contiguous {
-        return try builder.add_contiguous(
-            try mapped_id(mapped, try operand(node, 0))
-        );
+        return builder.add_contiguous(
+            mapped_id(mapped, operand(node, 0)!)!
+        )!;
     }
     if tag == OpTag.slice {
         if options.ranges is ranges {
-            return try builder.add_slice(
-                try mapped_id(mapped, try operand(node, 0)),
+            return builder.add_slice(
+                mapped_id(mapped, operand(node, 0)!)!,
                 ranges[..]
-            );
+            )!;
         }
         throw invalid();
     }
     if tag == OpTag.cast {
-        return try builder.add_cast(
-            try mapped_id(mapped, try operand(node, 0)),
+        return builder.add_cast(
+            mapped_id(mapped, operand(node, 0)!)!,
             node.spec.dtype
-        );
+        )!;
     }
     if tag == OpTag.clamp {
-        return try builder.add_clamp(
-            try mapped_id(mapped, try operand(node, 0)),
-            try require_number(options.minimum),
-            try require_number(options.maximum)
-        );
+        return builder.add_clamp(
+            mapped_id(mapped, operand(node, 0)!)!,
+            require_number(options.minimum)!,
+            require_number(options.maximum)!
+        )!;
     }
     if tag == OpTag.where {
-        return try builder.add_where(
-            try mapped_id(mapped, try operand(node, 0)),
-            try mapped_id(mapped, try operand(node, 1)),
-            try mapped_id(mapped, try operand(node, 2))
-        );
+        return builder.add_where(
+            mapped_id(mapped, operand(node, 0)!)!,
+            mapped_id(mapped, operand(node, 1)!)!,
+            mapped_id(mapped, operand(node, 2)!)!
+        )!;
     }
     if tag == OpTag.masked_fill {
-        return try builder.add_masked_fill(
-            try mapped_id(mapped, try operand(node, 0)),
-            try mapped_id(mapped, try operand(node, 1)),
-            try require_number(options.value)
-        );
+        return builder.add_masked_fill(
+            mapped_id(mapped, operand(node, 0)!)!,
+            mapped_id(mapped, operand(node, 1)!)!,
+            require_number(options.value)!
+        )!;
     }
     if tag == OpTag.cat or tag == OpTag.stack {
         var values: List<usize> = list<usize>();
         for source in node.operands[..] {
-            values.push(try mapped_id(mapped, source));
+            values.push(mapped_id(mapped, source)!);
         }
-        const axis = try require_usize(options.axis);
+        const axis = require_usize(options.axis)!;
         if tag == OpTag.cat {
-            return try builder.add_cat(values.view(), axis);
+            return builder.add_cat(values.view(), axis)!;
         }
-        return try builder.add_stack(values.view(), axis);
+        return builder.add_stack(values.view(), axis)!;
     }
     if tag == OpTag.layer_norm or tag == OpTag.rms_norm {
-        return try builder.add_normalization(
+        return builder.add_normalization(
             tag,
-            try mapped_id(mapped, try operand(node, 0)),
-            try require_usize(options.axis),
-            try require_number(options.epsilon)
-        );
+            mapped_id(mapped, operand(node, 0)!)!,
+            require_usize(options.axis)!,
+            require_number(options.epsilon)!
+        )!;
     }
     if tag == OpTag.embedding {
-        return try builder.add_embedding(
-            try mapped_id(mapped, try operand(node, 0)),
-            try mapped_id(mapped, try operand(node, 1))
-        );
+        return builder.add_embedding(
+            mapped_id(mapped, operand(node, 0)!)!,
+            mapped_id(mapped, operand(node, 1)!)!
+        )!;
     }
     if tag == OpTag.index_select or tag == OpTag.gather {
-        const lhs = try mapped_id(mapped, try operand(node, 0));
-        const rhs = try mapped_id(mapped, try operand(node, 1));
-        const axis = try require_usize(options.axis);
+        const lhs = mapped_id(mapped, operand(node, 0)!)!;
+        const rhs = mapped_id(mapped, operand(node, 1)!)!;
+        const axis = require_usize(options.axis)!;
         if tag == OpTag.index_select {
-            return try builder.add_index_select(lhs, rhs, axis);
+            return builder.add_index_select(lhs, rhs, axis)!;
         }
-        return try builder.add_gather(lhs, rhs, axis);
+        return builder.add_gather(lhs, rhs, axis)!;
     }
     if tag == OpTag.scatter_add {
-        return try builder.add_scatter_add(
-            try mapped_id(mapped, try operand(node, 0)),
-            try mapped_id(mapped, try operand(node, 1)),
-            try mapped_id(mapped, try operand(node, 2)),
-            try require_usize(options.axis)
-        );
+        return builder.add_scatter_add(
+            mapped_id(mapped, operand(node, 0)!)!,
+            mapped_id(mapped, operand(node, 1)!)!,
+            mapped_id(mapped, operand(node, 2)!)!,
+            require_usize(options.axis)!
+        )!;
     }
     if tag == OpTag.top_k_values or tag == OpTag.top_k_indices {
-        const pair = try builder.add_top_k_with_sort(
-            try mapped_id(mapped, try operand(node, 0)),
-            try require_usize(options.axis),
-            try require_usize(options.k),
+        const pair = builder.add_top_k_with_sort(
+            mapped_id(mapped, operand(node, 0)!)!,
+            require_usize(options.axis)!,
+            require_usize(options.k)!,
             options.largest,
             options.sorted
-        );
+        )!;
         if tag == OpTag.top_k_indices {
             return pair.indices;
         }
         return pair.values;
     }
     if tag == OpTag.one_hot {
-        return try builder.add_one_hot(
-            try mapped_id(mapped, try operand(node, 0)),
-            try require_usize(options.num_classes)
-        );
+        return builder.add_one_hot(
+            mapped_id(mapped, operand(node, 0)!)!,
+            require_usize(options.num_classes)!
+        )!;
     }
     if tag == OpTag.cross_entropy or tag == OpTag.cross_entropy_indexed or
     tag == OpTag.log_softmax_nll {
-        return try builder.add_cross_entropy(
+        return builder.add_cross_entropy(
             tag,
-            try mapped_id(mapped, try operand(node, 0)),
-            try mapped_id(mapped, try operand(node, 1)),
+            mapped_id(mapped, operand(node, 0)!)!,
+            mapped_id(mapped, operand(node, 1)!)!,
             options.class_axis
-        );
+        )!;
     }
     if tag == OpTag.quantized_matmul {
-        return try builder.add_quantized_matmul(
-            try mapped_id(mapped, try operand(node, 0)),
-            try mapped_id(mapped, try operand(node, 1)),
-            try mapped_id(mapped, try operand(node, 2)),
-            try mapped_id(mapped, try operand(node, 3)),
-            try require_usize(options.bits),
-            try require_usize(options.group_size)
-        );
+        return builder.add_quantized_matmul(
+            mapped_id(mapped, operand(node, 0)!)!,
+            mapped_id(mapped, operand(node, 1)!)!,
+            mapped_id(mapped, operand(node, 2)!)!,
+            mapped_id(mapped, operand(node, 3)!)!,
+            require_usize(options.bits)!,
+            require_usize(options.group_size)!
+        )!;
     }
     throw invalid();
 }
@@ -612,35 +612,35 @@ fn build_program(options: &const ProgramInput,
                 mapped[id] = program_builder.add_input(owned_spec(&node));
             }
             .parameter => {
-                mapped[id] = try program_builder.add_state_input(
+                mapped[id] = program_builder.add_state_input(
                     owned_spec(&node),
                     InputRole.parameter,
                     StateId.from_int(state_sequence)
-                );
+                )!;
                 state_sequence = state_sequence + 1;
             }
             .state => {
-                mapped[id] = try program_builder.add_state_input(
+                mapped[id] = program_builder.add_state_input(
                     owned_spec(&node),
                     InputRole.model_state,
                     StateId.from_int(state_sequence)
-                );
+                )!;
                 state_sequence = state_sequence + 1;
             }
             .constant => {
-                mapped[id] = try add_constant(
+                mapped[id] = add_constant(
                     &program_builder,
                     &node,
                     owned_spec(&node)
-                );
+                )!;
             }
             .operation => {
                 const instruction = program_builder.instruction_count();
-                mapped[id] = try add_operation(
+                mapped[id] = add_operation(
                     &program_builder,
                     &node,
                     mapped.view()
-                );
+                )!;
                 while source_instruction_by_step.len() <
                 program_builder.instruction_count() {
                     source_instruction_by_step.push(instruction);
@@ -651,16 +651,16 @@ fn build_program(options: &const ProgramInput,
     var selected: List<usize> = list<usize>();
     if selected_outputs is outputs {
         for output in outputs[..] {
-            selected.push(try mapped_id(mapped.view(), output));
+            selected.push(mapped_id(mapped.view(), output)!);
         }
     } else if options.outputs is outputs {
         for output in outputs[..] {
-            selected.push(try mapped_id(mapped.view(), output));
+            selected.push(mapped_id(mapped.view(), output)!);
         }
     } else {
         throw invalid();
     }
-    return try program_builder.finish(selected.view());
+    return program_builder.finish(selected.view())!;
 }
 
 fn gradient_count(options: &const ProgramInput): usize {
@@ -676,14 +676,14 @@ fn gradient_count(options: &const ProgramInput): usize {
 fn gradient_loss_id(options: &const ProgramInput): usize ! ComputeError {
     for node in options.nodes[..] {
         if node.kind == ProgramNodeKind.gradient {
-            return try operand(&node, 0);
+            return operand(&node, 0)!;
         }
     }
     throw invalid();
 }
 
 fn gradient_target_id(node: &const ProgramNodeInput): usize ! ComputeError {
-    return try require_usize(node.gradient_target);
+    return require_usize(node.gradient_target)!;
 }
 
 fn compile_settings(options: &const CompileOptionsInput): CompileSettings {
@@ -741,17 +741,17 @@ pub fn compile_program(options: &const ProgramInput,
     var loss_outputs: [1]usize = [0];
     var selected_outputs: ?[]const usize = none;
     if options.kind == ProgramKind.gradient {
-        loss_id = try gradient_loss_id(options);
+        loss_id = gradient_loss_id(options)!;
         loss_outputs[0] = loss_id;
         const frozen_loss_outputs: []const usize = loss_outputs[..];
         selected_outputs = frozen_loss_outputs;
     }
-    var program = try build_program(
+    var program = build_program(
         options,
         &source_instruction_by_step,
         &mapped,
         selected_outputs
-    );
+    )!;
     if options.kind == ProgramKind.gradient {
         const derivative_count = gradient_count(options);
         if derivative_count == 0 {
@@ -760,15 +760,15 @@ pub fn compile_program(options: &const ProgramInput,
         var targets: List<usize> = list<usize>();
         for node in options.nodes[..] {
             if node.kind == ProgramNodeKind.gradient {
-                const source = try gradient_target_id(&node);
-                targets.push(try mapped_id(mapped.view(), source));
+                const source = gradient_target_id(&node)!;
+                targets.push(mapped_id(mapped.view(), source)!);
             }
         }
-        var derivative = try differentiate(
+        var derivative = differentiate(
             &program,
-            try mapped_id(mapped.view(), loss_id),
+            mapped_id(mapped.view(), loss_id)!,
             targets[..]
-        );
+        )!;
         program = derivative.into_program();
         needs_seed = true;
     }
@@ -793,14 +793,14 @@ pub fn compile_program(options: &const ProgramInput,
     if settings.optimization_level == CompileOptimizationLevel.disabled {
         selected_goal = OptimizationGoal.baseline;
     }
-    const executable = try compile_with_provider_with_search_limits(
+    const executable = compile_with_provider_with_search_limits(
         program,
         provider,
         selected_goal,
         selected_layouts,
         settings.residual_policy,
         settings.search_limits
-    );
+    )!;
     if settings.search_limits.max_peak_active_bytes is maximum {
         if executable.schedule.peak_active_bytes > maximum {
             throw ComputeError.unsupported_resource;
@@ -809,7 +809,7 @@ pub fn compile_program(options: &const ProgramInput,
     var outputs: List<OutputSpec> = list<OutputSpec>();
     for binding in executable.graph.output_bindings[..] {
         const value = &executable.graph.values[binding];
-        const count = try value.spec.element_count();
+        const count = value.spec.element_count()!;
         outputs.push(OutputSpec {
             dtype: value.spec.dtype,
             dimensions: value.spec.dimensions.clone(),

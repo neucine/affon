@@ -168,7 +168,7 @@ fn session_device(handle: usize): string {
 fn session_pointer(handle: usize): *SessionBox {
     const session = sessions[handle];
     unchecked {
-        return session.session_address as! *SessionBox;
+        return session.session_address as~ *SessionBox;
     }
 }
 
@@ -183,17 +183,17 @@ fn current_session_tensor(handle: usize,
     resident: &const compute.TensorHandle
 ): Tensor ! compute.ComputeError {
     const session_value = resident_session(handle);
-    return try session_value.tensor(resident);
+    return session_value.tensor(resident)!;
 }
 
 fn resident_tensor(handle: usize, value: Tensor): compute.TensorHandle ! compute.ComputeError {
     const session_value = resident_session(handle);
-    return try session_value.create_tensor(value);
+    return session_value.create_tensor(value)!;
 }
 
 fn resident_view(handle: usize, resident: &const compute.TensorHandle): Tensor ! compute.ComputeError {
     const session_value = resident_session(handle);
-    return try session_value.tensor(resident);
+    return session_value.tensor(resident)!;
 }
 
 fn resident_input(session: usize, handle: usize): compute.TensorHandle ! compute.ComputeError {
@@ -207,9 +207,9 @@ fn resident_input(session: usize, handle: usize): compute.TensorHandle ! compute
     if existing is resident {
         return resident;
     }
-    const value = try tensor_for_handle(handle);
+    const value = tensor_for_handle(handle)!;
     const session_value = resident_session(session);
-    return try session_value.create_tensor(value);
+    return session_value.create_tensor(value)!;
 }
 
 fn resident_handle_of(handle: usize): ?compute.TensorHandle {
@@ -226,16 +226,16 @@ fn resident_handle_of(handle: usize): ?compute.TensorHandle {
 fn session_executable_run(session: usize,
     executable: &const compute.Executable,
     handles: []const compute.TensorHandle
-): List<compute.TensorHandle> ! compute.ComputeError {
+): List<compute.TensorHandle> !compute.ComputeError {
     const session_value = resident_session(session);
-    return try session_value.run(executable, handles);
+    return session_value.run(executable, handles)!;
 }
 
 fn session_output_spec(session: usize,
     resident: &const compute.TensorHandle
 ): compute.TensorSpec ! compute.ComputeError {
     const session_value = resident_session(session);
-    return try session_value.tensor_spec(resident);
+    return session_value.tensor_spec(resident)!;
 }
 
 fn close_resident_session(value: &compute.Session): void {
@@ -248,10 +248,6 @@ fn release_resident(session: usize, resident: &const compute.TensorHandle): void
         const ignored = error_code;
     };
 }
-
-
-
-
 
 fn detach_resident_tensor(session: usize, handle: usize): void {
     const box = tensor_box(handle);
@@ -271,22 +267,21 @@ fn detach_resident_tensor(session: usize, handle: usize): void {
         const materialized_holder = new TensorValue {
             value: materialized
         };
-        const holder = resource.leak(materialized_holder) as! *TensorValue;
+        const holder = resource.leak(materialized_holder) as~ *TensorValue;
         const replacement = new TensorBox {
             spec: spec,
-            data_address: holder as! usize,
+            data_address: holder as~ usize,
             handle: none
         };
         const slot = tensor_slot(handle);
         unchecked {
             const old = (*slot).value;
-            (*slot).value = resource.leak(replacement) as! *TensorBox;
+            (*slot).value = resource.leak(replacement) as~ *TensorBox;
             var old_box: ^TensorBox = resource.from_raw(old);
             drop old_box;
         }
     }
 }
-
 
 fn detach_all_resident_tensors(session: usize): void {
     var index: usize = 0;
@@ -310,7 +305,7 @@ fn session_evidence_backend(handle: usize): string {
 
 fn tensor_slot(handle: usize): *TensorSlot {
     unchecked {
-        return tensor_pointers[handle] as! *TensorSlot;
+        return tensor_pointers[handle] as~ *TensorSlot;
     }
 }
 
@@ -322,7 +317,7 @@ fn tensor_box(handle: usize): *TensorBox {
 }
 
 fn tensor_value(handle: usize): Tensor ! compute.ComputeError {
-    return try tensor_for_handle(handle);
+    return tensor_for_handle(handle)!;
 }
 
 fn tensor_spec_value(handle: usize): &const compute.TensorSpec {
@@ -341,7 +336,7 @@ fn tensor_dense(handle: usize): bool {
 
 fn executable_slot(handle: usize): *ExecutableSlot {
     unchecked {
-        return executable_pointers[handle] as! *ExecutableSlot;
+        return executable_pointers[handle] as~ *ExecutableSlot;
     }
 }
 
@@ -361,14 +356,14 @@ fn dispose_tensor_slot(raw_slot: *TensorSlot, tensor_handle: usize): void {
         var box: ^TensorBox = resource.from_raw(value);
         const data_address = box.data_address;
         if data_address != 0 {
-            const holder = data_address as! *TensorValue;
+            const holder = data_address as~ *TensorValue;
             var owned_holder: ^TensorValue = resource.from_raw(holder);
             drop owned_holder;
         }
         if box.handle is resident {
             const owner = tensor_sessions[tensor_handle];
             if owner < maximum_sessions and sessions[owner].alive and
-                sessions[owner].session_address != 0 {
+            sessions[owner].session_address != 0 {
                 release_resident(owner, &resident);
             }
         }
@@ -478,18 +473,18 @@ fn spec(selected_dtype: DType,
     dimensions: []const usize
 ): compute.TensorSpec ! compute.ComputeError {
     if selected_dtype == DType.f32 {
-        return try compute.f32_spec(dimensions);
+        return compute.f32_spec(dimensions)!;
     }
     if selected_dtype == DType.f64 {
-        return try compute.f64_spec(dimensions);
+        return compute.f64_spec(dimensions)!;
     }
     if selected_dtype == DType.u32 {
-        return try compute.u32_spec(dimensions);
+        return compute.u32_spec(dimensions)!;
     }
     if selected_dtype == DType.i64 {
-        return try compute.i64_spec(dimensions);
+        return compute.i64_spec(dimensions)!;
     }
-    return try compute.bf16_spec(dimensions);
+    return compute.bf16_spec(dimensions)!;
 }
 
 fn element_count(dimensions: []const usize): ?usize {
@@ -528,7 +523,7 @@ fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
         value: resource.leak(box),
         dense: dense
     };
-    tensor_pointers[handle] = resource.leak(slot) as! usize;
+    tensor_pointers[handle] = resource.leak(slot) as~ usize;
     tensor_sessions[handle] = session;
     tensor_alive[handle] = true;
     const object = js.new_object(ctx);
@@ -571,7 +566,7 @@ fn create_tensor_object(ctx: *c_void, value: Tensor,
     const holder = new TensorValue {
         value: value
     };
-    const data_address = resource.leak(holder) as! usize;
+    const data_address = resource.leak(holder) as~ usize;
     return create_tensor_object_box(
         ctx,
         tensor_spec,
@@ -618,13 +613,13 @@ pub fn tensor_for_handle(handle: usize): Tensor ! compute.ComputeError {
     unchecked {
         const data_address = (*box).data_address;
         if data_address != 0 {
-            const holder = data_address as! *TensorValue;
+            const holder = data_address as~ *TensorValue;
             return compute.clone_tensor(&(*holder).value);
         }
         if (*box).handle is resident {
             const owner = tensor_sessions[handle];
             const session_value = resident_session(owner);
-            return try session_value.tensor(&resident);
+            return session_value.tensor(&resident)!;
         }
     }
     throw ComputeError.invalid_tensor_handle;
@@ -639,7 +634,7 @@ pub fn detached_tensor(ctx: *c_void, value: Tensor): js.JsValue {
 }
 
 fn tensor_number(value: Tensor, index: usize): f64 ! compute.ComputeError {
-    return try compute.tensor_number(value, index);
+    return compute.tensor_number(value, index)!;
 }
 
 fn tensor_item(ctx: *c_void, this_value: js.JsValue, argument_count: c_int,
@@ -692,31 +687,31 @@ fn tensor_to_array(ctx: *c_void, this_value: js.JsValue,
 
 fn read_f32_at(data: *const c_uchar, index: usize): f32 {
     unchecked {
-        return *(data as! *const f32 + index);
+        return *(data as~ *const f32 + index);
     }
 }
 
 fn read_f64_at(data: *const c_uchar, index: usize): f64 {
     unchecked {
-        return *(data as! *const f64 + index);
+        return *(data as~ *const f64 + index);
     }
 }
 
 fn read_i64_at(data: *const c_uchar, index: usize): i64 {
     unchecked {
-        return *(data as! *const i64 + index);
+        return *(data as~ *const i64 + index);
     }
 }
 
 fn read_u32_at(data: *const c_uchar, index: usize): u32 {
     unchecked {
-        return *(data as! *const u32 + index);
+        return *(data as~ *const u32 + index);
     }
 }
 
 fn read_u16_at(data: *const c_uchar, index: usize): u16 {
     unchecked {
-        return *(data as! *const u16 + index);
+        return *(data as~ *const u16 + index);
     }
 }
 
@@ -790,7 +785,7 @@ fn resident_view_array(ctx: *c_void, handle: usize,
     const pointer = readback_scratch(view.backing_bytes);
     session_value.read_backing_bytes(
         resident,
-        pointer as! *c_void,
+        pointer as~ *c_void,
         view.backing_bytes
     ) catch (error_code) {
         const ignored = error_code;
@@ -887,7 +882,7 @@ fn tensor_to_bytes(ctx: *c_void, this_value: js.JsValue,
         unchecked {
             const data_address = (*box).data_address;
             if data_address != 0 {
-                const holder = data_address as! *TensorValue;
+                const holder = data_address as~ *TensorValue;
                 return tensor_buffer(ctx, (*holder).value);
             }
         }
@@ -923,7 +918,7 @@ fn resident_backing_buffer(ctx: *c_void, handle: usize): ?js.JsValue {
         var ok = true;
         session_value.read_backing_bytes(
             &resident,
-            pointer as! *c_void,
+            pointer as~ *c_void,
             bytes
         ) catch (error_code) {
             const ignored = error_code;
@@ -948,7 +943,7 @@ fn tensor_buffer(ctx: *c_void, tensor: Tensor): js.JsValue {
                 return js.type_error(ctx, "invalid Tensor data");
             };
             yield buffer_from_slice(
-                ctx, values[..].ptr as! *const c_void, values.len() * 4
+                ctx, values[..].ptr as~ *const c_void, values.len() * 4
             );
         }
         .f64 => {
@@ -957,7 +952,7 @@ fn tensor_buffer(ctx: *c_void, tensor: Tensor): js.JsValue {
                 return js.type_error(ctx, "invalid Tensor data");
             };
             yield buffer_from_slice(
-                ctx, values[..].ptr as! *const c_void, values.len() * 8
+                ctx, values[..].ptr as~ *const c_void, values.len() * 8
             );
         }
         .i64 => {
@@ -966,7 +961,7 @@ fn tensor_buffer(ctx: *c_void, tensor: Tensor): js.JsValue {
                 return js.type_error(ctx, "invalid Tensor data");
             };
             yield buffer_from_slice(
-                ctx, values[..].ptr as! *const c_void, values.len() * 8
+                ctx, values[..].ptr as~ *const c_void, values.len() * 8
             );
         }
         .u32 => {
@@ -975,7 +970,7 @@ fn tensor_buffer(ctx: *c_void, tensor: Tensor): js.JsValue {
                 return js.type_error(ctx, "invalid Tensor data");
             };
             yield buffer_from_slice(
-                ctx, values[..].ptr as! *const c_void, values.len() * 4
+                ctx, values[..].ptr as~ *const c_void, values.len() * 4
             );
         }
         .bf16 => {
@@ -984,7 +979,7 @@ fn tensor_buffer(ctx: *c_void, tensor: Tensor): js.JsValue {
                 return js.type_error(ctx, "invalid Tensor data");
             };
             yield buffer_from_slice(
-                ctx, values[..].ptr as! *const c_void, values.len() * 2
+                ctx, values[..].ptr as~ *const c_void, values.len() * 2
             );
         }
     };
@@ -993,7 +988,7 @@ fn tensor_buffer(ctx: *c_void, tensor: Tensor): js.JsValue {
 fn buffer_from_slice(ctx: *c_void, pointer: *const c_void, bytes: usize): js.JsValue {
     return js.new_array_buffer_copy(
         ctx,
-        pointer as! *const c_uchar,
+        pointer as~ *const c_uchar,
         bytes as c_size_t
     );
 }
@@ -1004,15 +999,15 @@ fn readback_scratch(bytes: usize): *const c_uchar {
         const holder = new ByteScratch {
             value: empty
         };
-        readback_scratch_address = resource.leak(holder) as! usize;
+        readback_scratch_address = resource.leak(holder) as~ usize;
     }
     unchecked {
-        const holder = readback_scratch_address as! *ByteScratch;
+        const holder = readback_scratch_address as~ *ByteScratch;
         const buffer = &(*holder).value;
         while buffer.len() < bytes {
             buffer.push(0);
         }
-        return buffer[..].ptr as! *const c_uchar;
+        return buffer[..].ptr as~ *const c_uchar;
     }
 }
 
@@ -1044,7 +1039,7 @@ fn tensor_dispose(ctx: *c_void, this_value: js.JsValue,
                 const pointer = tensor_pointers[handle];
                 tensor_pointers[handle] = 0;
                 if pointer != 0 {
-                    dispose_tensor_slot(pointer as! *TensorSlot, handle);
+                    dispose_tensor_slot(pointer as~ *TensorSlot, handle);
                 }
             }
         }
@@ -1308,8 +1303,7 @@ fn usize_array_property(ctx: *c_void, object: js.JsValue,
     return none;
 }
 
-fn slice_ranges_property(ctx: *c_void, object: js.JsValue
-): ?List<SliceRange> {
+fn slice_ranges_property(ctx: *c_void, object: js.JsValue): ?List<SliceRange> {
     const value = js.get_property_str(ctx, object, "ranges");
     defer js.free_value(ctx, value);
     if js.is_undefined(value) {
@@ -1634,28 +1628,23 @@ fn positive_usize_property(ctx: *c_void, object: js.JsValue,
     return fallback;
 }
 
-fn compile_level_property(ctx: *c_void, object: js.JsValue
-): ?i64 {
+fn compile_level_property(ctx: *c_void, object: js.JsValue): ?i64 {
     return optional_i64_property(ctx, object, "optimization_level");
 }
 
-fn optimization_goal_property(ctx: *c_void, object: js.JsValue
-): ?i64 {
+fn optimization_goal_property(ctx: *c_void, object: js.JsValue): ?i64 {
     return optional_i64_property(ctx, object, "optimization_goal");
 }
 
-fn numerical_policy_property(ctx: *c_void, object: js.JsValue
-): ?i64 {
+fn numerical_policy_property(ctx: *c_void, object: js.JsValue): ?i64 {
     return optional_i64_property(ctx, object, "numerical_policy");
 }
 
-fn explanation_level_property(ctx: *c_void, object: js.JsValue
-): ?i64 {
+fn explanation_level_property(ctx: *c_void, object: js.JsValue): ?i64 {
     return optional_i64_property(ctx, object, "explanation_level");
 }
 
-fn residual_policy_property(ctx: *c_void, object: js.JsValue
-): ?i64 {
+fn residual_policy_property(ctx: *c_void, object: js.JsValue): ?i64 {
     return optional_i64_property(ctx, object, "residual_policy");
 }
 
@@ -2049,7 +2038,7 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     sessions[handle] = SessionSlot {
         generation: generation(),
         alive: true,
-        session_address: resource.leak(session_box) as! usize,
+        session_address: resource.leak(session_box) as~ usize,
         provider: selected_provider,
         cuda: uses_cuda,
         metal: uses_metal,
@@ -2123,7 +2112,7 @@ fn session_dispose(ctx: *c_void, this_value: js.JsValue,
                         executable_pointers[index] = 0;
                         if pointer != 0 {
                             dispose_executable_slot(
-                                pointer as! *ExecutableSlot
+                                pointer as~ *ExecutableSlot
                             );
                         }
                     }
@@ -2133,7 +2122,7 @@ fn session_dispose(ctx: *c_void, this_value: js.JsValue,
             if current.session_address != 0 {
                 unchecked {
                     const session_box =
-                    current.session_address as! *SessionBox;
+                    current.session_address as~ *SessionBox;
                     close_resident_session(&(*session_box).value);
                     var dropped: ^SessionBox =
                     resource.from_raw(session_box);
@@ -2441,36 +2430,36 @@ fn tensor_from_numbers(ctx: *c_void, values: []const f64,
     selected_dtype: DType, dimensions: []const usize
 ): Tensor ! compute.ComputeError {
     const ignored_context = ctx;
-    const tensor_spec = try spec(selected_dtype, dimensions);
+    const tensor_spec = spec(selected_dtype, dimensions)!;
     if selected_dtype == DType.f32 {
         var data: List<f32> = list<f32>();
         for value in values {
             data.push(value as f32);
         }
-        return try compute.tensor(tensor_spec, data[..]);
+        return compute.tensor(tensor_spec, data[..])!;
     }
     if selected_dtype == DType.f64 {
-        return try compute.tensor_f64(tensor_spec, values);
+        return compute.tensor_f64(tensor_spec, values)!;
     }
     if selected_dtype == DType.u32 {
         var data: List<u32> = list<u32>();
         for value in values {
             data.push(value as u32);
         }
-        return try compute.tensor_u32(tensor_spec, data[..]);
+        return compute.tensor_u32(tensor_spec, data[..])!;
     }
     if selected_dtype == DType.i64 {
         var data: List<i64> = list<i64>();
         for value in values {
             data.push(value as i64);
         }
-        return try compute.tensor_i64(tensor_spec, data[..]);
+        return compute.tensor_i64(tensor_spec, data[..])!;
     }
     var data: List<u16> = list<u16>();
     for value in values {
         data.push(compute.bfloat_from_f32(compute.round_f32(value)));
     }
-    return try compute.tensor_bf16(tensor_spec, data[..]);
+    return compute.tensor_bf16(tensor_spec, data[..])!;
 }
 
 fn compile_program(ctx: *c_void, _: js.JsValue, argument_count: c_int,
@@ -2543,7 +2532,7 @@ fn compile_program(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         hardware_metrics: owner.hardware_metrics,
         profiler_markers: owner.profiler_markers
     };
-    executable_pointers[handle] = resource.leak(slot) as! usize;
+    executable_pointers[handle] = resource.leak(slot) as~ usize;
     executable_sessions[handle] = session;
     executable_alive[handle] = true;
     const object = js.new_object(ctx);
@@ -2578,7 +2567,7 @@ fn executable_dispose(ctx: *c_void, this_value: js.JsValue,
                 const pointer = executable_pointers[handle];
                 executable_pointers[handle] = 0;
                 if pointer != 0 {
-                    dispose_executable_slot(pointer as! *ExecutableSlot);
+                    dispose_executable_slot(pointer as~ *ExecutableSlot);
                 }
             }
         }

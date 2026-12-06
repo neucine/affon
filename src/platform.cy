@@ -21,11 +21,10 @@ pub fn available(device: string): bool {
     return check(device);
 }
 
-pub fn provider_for_device(device: string, ordinal: u32
-): Provider ! ComputeError {
+pub fn provider_for_device(device: string, ordinal: u32): Provider ! ComputeError {
     const hooks = active();
     const create = hooks.provider_for_device;
-    return try create(device, ordinal);
+    return create(device, ordinal)!;
 }
 
 pub fn report_error(device: string): void {

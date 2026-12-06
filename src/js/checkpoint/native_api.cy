@@ -117,11 +117,11 @@ fn tensor_spec(selected_dtype: DType,
     dimensions: []const usize
 ): compute.TensorSpec ! compute.ComputeError {
     return switch selected_dtype {
-        .f32 => try compute.f32_spec(dimensions);
-        .f64 => try compute.f64_spec(dimensions);
-        .u32 => try compute.u32_spec(dimensions);
-        .i64 => try compute.i64_spec(dimensions);
-        .bf16 => try compute.bf16_spec(dimensions);
+        .f32 => compute.f32_spec(dimensions)!;
+        .f64 => compute.f64_spec(dimensions)!;
+        .u32 => compute.u32_spec(dimensions)!;
+        .i64 => compute.i64_spec(dimensions)!;
+        .bf16 => compute.bf16_spec(dimensions)!;
     };
 }
 
