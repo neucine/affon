@@ -52,6 +52,7 @@ SITES_REPO="${AFFON_SITES_REPO:-$(dirname "$ROOT")/sites}"
 SITE_HAO_REPO="${AFFON_SITE_HAO_REPO:-$(dirname "$ROOT")/hao}"
 MODE="${1:-check}"
 RELEASE_PLATFORM="${AFFON_RELEASE_PLATFORM:-}"
+PYTHON_BIN="${PYTHON:-}"
 
 info() {
   printf 'affon-release: %s\n' "$*"
@@ -65,6 +66,25 @@ fail() {
 need_cmd() {
   command -v "$1" >/dev/null 2>&1 || fail "missing required command: $1"
 }
+
+select_python() {
+  local candidate resolved
+  for candidate in "${PYTHON:-}" python3 python; do
+    [ -n "$candidate" ] || continue
+    resolved="$(command -v "$candidate" 2>/dev/null || true)"
+    case "$resolved" in
+      ""|*[Ww]indows[Aa]pps*) continue ;;
+    esac
+    if "$candidate" -c '' >/dev/null 2>&1; then
+      PYTHON_BIN="$candidate"
+      export PYTHON_BIN
+      return
+    fi
+  done
+  fail "missing required command: python3 or python"
+}
+
+select_python
 
 sha256_file() {
   if command -v shasum >/dev/null 2>&1; then
@@ -82,7 +102,7 @@ run() {
 }
 
 version_string() {
-  python3 - <<'PY' "$ROOT/src/affon.cy"
+  "$PYTHON_BIN" - <<'PY' "$ROOT/src/affon.cy"
 import pathlib
 import re
 import sys
@@ -220,7 +240,7 @@ run_release_tests() {
 
 run_checks() {
   need_cmd bun
-  need_cmd python3
+  need_cmd "$PYTHON_BIN"
   need_cmd "$CYNA_BIN"
 
   info "version: $(version_string)"
@@ -241,7 +261,7 @@ run_checks() {
 
 build_artifacts() {
   local stem package_root stage_dir tarball binary_asset binary_name binary_source
-  need_cmd python3
+  need_cmd "$PYTHON_BIN"
   need_cmd tar
   need_cmd "$CYNA_BIN"
   [ "$(release_tag)" = "v$(version_string)" ] || fail "release tag must match the Cyna host version"
@@ -307,7 +327,7 @@ require_install_script() {
 
 write_latest_json() {
   verify_release_set
-  RELEASE_TAG="$(release_tag)" DIST_DIR="$DIST_DIR" R2_PREFIX="$R2_PREFIX" DOWNLOAD_BASE_URL="$DOWNLOAD_BASE_URL" python3 - <<'PY'
+  RELEASE_TAG="$(release_tag)" DIST_DIR="$DIST_DIR" R2_PREFIX="$R2_PREFIX" DOWNLOAD_BASE_URL="$DOWNLOAD_BASE_URL" "$PYTHON_BIN" - <<'PY'
 import json
 import os
 import pathlib
