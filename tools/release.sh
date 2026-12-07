@@ -323,7 +323,8 @@ require_install_script() {
   [ -f "$ROOT/install.ps1" ] || fail "missing PowerShell installer at install.ps1"
   grep -q "AFFON_RELEASE_VERSION=\"\${AFFON_RELEASE_VERSION:-$version}\"" "$ROOT/install.sh" || \
     fail "install.sh release version must match Cyna host version $version"
-  # The Windows installer stays pinned to its last published Windows release.
+  grep -q "AFFON_RELEASE_VERSION) { \$env:AFFON_RELEASE_VERSION } else { \"$version\" }" "$ROOT/install.ps1" || \
+    fail "install.ps1 release version must match Cyna host version $version"
   grep -q 'downloads\.affon\.ai/releases/v${AFFON_RELEASE_VERSION}\.json' "$ROOT/install.sh" || \
     fail "install.sh must default to the AFFON downloads endpoint"
   grep -q 'downloads\.affon\.ai/releases/v$ReleaseVersion\.json' "$ROOT/install.ps1" || \

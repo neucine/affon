@@ -45,5 +45,5 @@ GitHub, checks the remote Mac install, and updates affon.ai. Approval does not
 rebuild the binaries.
 
 A failed job can be retried on the same commit. A source fix needs a new commit
-and a new build. The Windows installer remains pinned to the last Windows
-release, v0.4.1.
+and a new build. The Windows installer installs the same release version as the
+Unix installer.

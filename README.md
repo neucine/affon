@@ -43,7 +43,7 @@ curl -fsSL https://affon.ai/install.sh | bash
 This installs `affon` into `~/.affon/bin` and adds that directory to your shell
 `PATH`.
 
-The last Windows x64 release is v0.4.1. To install that version:
+On Windows x64, install from PowerShell:
 
 ```powershell
 irm https://downloads.affon.ai/install.ps1 | iex
