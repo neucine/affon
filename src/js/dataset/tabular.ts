@@ -41,6 +41,9 @@ function numericCell(value: string): number | null {
 }
 
 function scanCsv(source: string, visit: (row: string[]) => void): void {
+  // Windows checkouts and exports use CRLF. Normalize it so quoted fields
+  // keep a single newline character instead of a platform-specific CRLF.
+  source = source.replace(/\r\n/g, '\n')
   const pendingBlankRows: string[][] = []
   const publish = (row: string[]) => {
     if (row.every(value => value.length === 0)) {
