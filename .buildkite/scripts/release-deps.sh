@@ -4,7 +4,7 @@
 set -euo pipefail
 
 source_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-hao_pin=061ed48ceb69d0be3f0048e9bb5be42e0d7c36b5
+hao_pin=58c535a09b10c8bf9a9dcb6fec920c09c89b648e
 compute_pin=5afa1f966b9b174b767bed0a7b95e2b850b8888e
 
 check_current_pin() {
