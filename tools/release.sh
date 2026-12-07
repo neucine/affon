@@ -287,7 +287,12 @@ build_artifacts() {
   [ ! -f "$ROOT/README.md" ] || cp "$ROOT/README.md" "$stage_dir/README.md"
   [ ! -f "$ROOT/LICENSE" ] || cp "$ROOT/LICENSE" "$stage_dir/LICENSE"
 
-  tar -czf "$tarball" -C "$package_root" "$stem"
+  # Windows tar treats an absolute drive path such as C:/... as a remote host
+  # when it appears in an archive name, so stream the archive over stdin.
+  (
+    cd "$package_root"
+    tar -czf - "$stem" > "$tarball"
+  )
   rm -rf "$package_root"
 
   (
@@ -384,7 +389,10 @@ smoke_archive_path() {
   trap "rm -rf '$tmp'" RETURN
 
   mkdir -p "$tmp/extract"
-  run tar -xzf "$archive" -C "$tmp/extract"
+  (
+    cd "$tmp/extract"
+    run tar -xzf - < "$archive"
+  )
   extracted="$tmp/extract/$stem/$binary_name"
   [ -x "$extracted" ] || fail "archive does not contain executable $stem/$binary_name"
   assert_version_output "$extracted"
