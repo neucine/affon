@@ -1,11 +1,16 @@
 import { Runtime } from hao.runtime;
 import { read_file_limited, script_read_error } from hao.fs;
 import { exists } from std.fs;
-import { env_get } from std.process;
+import { Env } from std.process;
 import { write_stderr } from hao.stderr;
 import { join } from std.path;
 import .js.checkpoint.native as checkpoint_native;
 import .js.compute.native;
+
+fn read_env(key: string): ?string {
+    var env = Env.load() catch (problem) { return none; };
+    return env[key];
+}
 
 pub const version = "0.4.2";
 
@@ -23,12 +28,12 @@ fn source_root_at(candidate: string): ?string {
 }
 
 pub fn source_root(): ?string {
-    if env_get("AFFON_ROOT") is configured {
+    if read_env("AFFON_ROOT") is configured {
         if source_root_at(configured.clone()) is root {
             return root;
         }
     }
-    if env_get("PWD") is current {
+    if read_env("PWD") is current {
         if source_root_at(current.clone()) is root {
             return root;
         }

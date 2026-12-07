@@ -52,7 +52,7 @@ fn array(items: List<json.Value>): json.Value {
 }
 
 fn encode(value: &const json.Value): string {
-    return json.encode(value);
+    return json.stringify(value, false);
 }
 
 pub fn operation_name(tag: compute.OpTag): string {

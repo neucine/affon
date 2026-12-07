@@ -12,7 +12,7 @@ import {
     error_name
 } from tensor;
 import .platform as platform_provider;
-import { env_get } from std.process;
+import { Env } from std.process;
 import { Metric, MetricKind, MetricUnit } from std.telemetry;
 import { monotonic_ns } from std.time;
 import hao.js;
@@ -158,6 +158,11 @@ fn session_generation(handle: usize): u32 {
     return 0;
 }
 
+fn read_env(key: string): ?string {
+    var env = Env.load() catch (problem) { return none; };
+    return env[key];
+}
+
 fn session_device(handle: usize): string {
     if handle < maximum_sessions and sessions[handle].alive {
         return sessions[handle].device;
@@ -267,7 +272,7 @@ fn detach_resident_tensor(session: usize, handle: usize): void {
         const materialized_holder = new TensorValue {
             value: materialized
         };
-        const holder = resource.leak(materialized_holder) as~ *TensorValue;
+        const holder = materialized_holder.leak() as~ *TensorValue;
         const replacement = new TensorBox {
             spec: spec,
             data_address: holder as~ usize,
@@ -276,8 +281,8 @@ fn detach_resident_tensor(session: usize, handle: usize): void {
         const slot = tensor_slot(handle);
         unchecked {
             const old = (*slot).value;
-            (*slot).value = resource.leak(replacement) as~ *TensorBox;
-            var old_box: ^TensorBox = resource.from_raw(old);
+            (*slot).value = replacement.leak() as~ *TensorBox;
+            var old_box: ^TensorBox = owned_from_raw(old);
             drop old_box;
         }
     }
@@ -350,14 +355,14 @@ fn executable_value(handle: usize): &const graph.CompiledGraph {
 
 fn dispose_tensor_slot(raw_slot: *TensorSlot, tensor_handle: usize): void {
     unchecked {
-        var slot: ^TensorSlot = resource.from_raw(raw_slot);
+        var slot: ^TensorSlot = owned_from_raw(raw_slot);
         const value = slot.value;
         drop slot;
-        var box: ^TensorBox = resource.from_raw(value);
+        var box: ^TensorBox = owned_from_raw(value);
         const data_address = box.data_address;
         if data_address != 0 {
             const holder = data_address as~ *TensorValue;
-            var owned_holder: ^TensorValue = resource.from_raw(holder);
+            var owned_holder: ^TensorValue = owned_from_raw(holder);
             drop owned_holder;
         }
         if box.handle is resident {
@@ -373,10 +378,10 @@ fn dispose_tensor_slot(raw_slot: *TensorSlot, tensor_handle: usize): void {
 
 fn dispose_executable_slot(raw_slot: *ExecutableSlot): void {
     unchecked {
-        var slot: ^ExecutableSlot = resource.from_raw(raw_slot);
+        var slot: ^ExecutableSlot = owned_from_raw(raw_slot);
         const value = slot.value;
         drop slot;
-        var box: ^ExecutableBox = resource.from_raw(value);
+        var box: ^ExecutableBox = owned_from_raw(value);
         drop box;
     }
 }
@@ -520,10 +525,10 @@ fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
         handle: resident
     };
     const slot = new TensorSlot {
-        value: resource.leak(box),
+        value: box.leak(),
         dense: dense
     };
-    tensor_pointers[handle] = resource.leak(slot) as~ usize;
+    tensor_pointers[handle] = slot.leak() as~ usize;
     tensor_sessions[handle] = session;
     tensor_alive[handle] = true;
     const object = js.new_object(ctx);
@@ -566,7 +571,7 @@ fn create_tensor_object(ctx: *c_void, value: Tensor,
     const holder = new TensorValue {
         value: value
     };
-    const data_address = resource.leak(holder) as~ usize;
+    const data_address = holder.leak() as~ usize;
     return create_tensor_object_box(
         ctx,
         tensor_spec,
@@ -999,7 +1004,7 @@ fn readback_scratch(bytes: usize): *const c_uchar {
         const holder = new ByteScratch {
             value: empty
         };
-        readback_scratch_address = resource.leak(holder) as~ usize;
+        readback_scratch_address = holder.leak() as~ usize;
     }
     unchecked {
         const holder = readback_scratch_address as~ *ByteScratch;
@@ -2038,7 +2043,7 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     sessions[handle] = SessionSlot {
         generation: generation(),
         alive: true,
-        session_address: resource.leak(session_box) as~ usize,
+        session_address: session_box.leak() as~ usize,
         provider: selected_provider,
         cuda: uses_cuda,
         metal: uses_metal,
@@ -2125,7 +2130,7 @@ fn session_dispose(ctx: *c_void, this_value: js.JsValue,
                     current.session_address as~ *SessionBox;
                     close_resident_session(&(*session_box).value);
                     var dropped: ^SessionBox =
-                    resource.from_raw(session_box);
+                    owned_from_raw(session_box);
                     drop dropped;
                 }
             }
@@ -2515,7 +2520,7 @@ fn compile_program(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         value: compiled
     };
     const slot = new ExecutableSlot {
-        value: resource.leak(box),
+        value: box.leak(),
         session: session,
         generation: executable_generation,
         alive: true,
@@ -2532,7 +2537,7 @@ fn compile_program(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         hardware_metrics: owner.hardware_metrics,
         profiler_markers: owner.profiler_markers
     };
-    executable_pointers[handle] = resource.leak(slot) as~ usize;
+    executable_pointers[handle] = slot.leak() as~ usize;
     executable_sessions[handle] = session;
     executable_alive[handle] = true;
     const object = js.new_object(ctx);
@@ -2969,7 +2974,7 @@ fn default_device(ctx: *c_void, _: js.JsValue, argument_count: c_int,
 ): js.JsValue {
     const ignored_count = argument_count;
     const ignored_arguments = arguments_pointer;
-    if env_get("AFFON_DEVICE") is device {
+    if read_env("AFFON_DEVICE") is device {
         return js.string(ctx, device);
     }
     return js.string(ctx, "auto");
