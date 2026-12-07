@@ -14,8 +14,8 @@ else
 fi
 if [ -d "$HOME/.cyna/current/bin" ]; then
   export PATH="$HOME/.cyna/current/bin:$PATH"
-elif [ -d "$HOME/.cyna/0.7.0/bin" ]; then
-  export PATH="$HOME/.cyna/0.7.0/bin:$PATH"
+elif [ -d "$HOME/.cyna/0.8.0/bin" ]; then
+  export PATH="$HOME/.cyna/0.8.0/bin:$PATH"
 fi
 platform="${1:?expected fast, darwin-arm64, linux-x64, or windows-x64}"
 case "$platform:$(uname -s):$(uname -m)" in
@@ -27,7 +27,7 @@ test "$(git rev-parse HEAD)" = "${BUILDKITE_COMMIT:?Buildkite commit required}"
 for tool in cyna bun cargo python3 tar cc cmake; do
   command -v "$tool" >/dev/null || { echo "Missing release tool: $tool" >&2; exit 1; }
 done
-test "$(cyna version 2>&1)" = "cyna 0.7.0" || { echo "Cyna 0.7.0 required" >&2; exit 1; }
+test "$(cyna version 2>&1)" = "cyna 0.8.0" || { echo "Cyna 0.8.0 required" >&2; exit 1; }
 test "$(bun --version)" = 1.2.16 || { echo "Bun 1.2.16 required" >&2; exit 1; }
 
 source "$root/.buildkite/scripts/release-deps.sh"

@@ -41,7 +41,9 @@ export function load_whisper_processor(directory: string, device: Device = 'cpu'
       const normalize_ms = Date.now() - normalizeStart
       signal.dispose(); spectrum.dispose(); energies.dispose()
       const transferStart = Date.now(), target = new Session({ device })
-      const result = target.tensor([output])
+      const flat = new Float32Array(output.length * output[0].length)
+      for (let row = 0; row < output.length; row++) flat.set(output[row], row * output[row].length)
+      const result = target.fromBytes(flat.buffer, Tensor.f32([1, output.length, output[0].length]))
       target.dispose()
       profile?.({ input_ms, fft_ms, filter_ms, normalize_ms, transfer_ms: Date.now() - transferStart, total_ms: Date.now() - started })
       return result

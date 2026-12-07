@@ -26,8 +26,8 @@ platform's name.
 
 The release helper selects the matching platform manifest before building,
 regardless of a developer's last local test profile. All three release jobs
-must use a Cyna compiler with `SharedHandle` protocol support for
-`@ownership.shared`, plus package-root imports such as `import tensor as t;`.
+use Cyna 0.8.0, with package-root imports such as `import tensor as t;` and
+the current `Env`, JSON, and ownership APIs.
 
 ## Prepare a release
 

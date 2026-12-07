@@ -684,8 +684,49 @@ fn tensor_to_array(ctx: *c_void, this_value: js.JsValue,
             const ignored = error_code;
             return js.type_error(ctx, "invalid Tensor");
         };
+        const data = compute.tensor_data(tensor);
+        var numbers: List<f64> = list<f64>();
+        switch data {
+            .f32(values) => {
+                var index: usize = 0;
+                while index < values.len() {
+                    numbers.push(compute.f32_as_f64(values[index]));
+                    index = index + 1;
+                }
+            }
+            .f64(values) => {
+                var index: usize = 0;
+                while index < values.len() {
+                    numbers.push(values[index]);
+                    index = index + 1;
+                }
+            }
+            .i64(values) => {
+                var index: usize = 0;
+                while index < values.len() {
+                    numbers.push(values[index] as f64);
+                    index = index + 1;
+                }
+            }
+            .u32(values) => {
+                var index: usize = 0;
+                while index < values.len() {
+                    numbers.push(values[index] as f64);
+                    index = index + 1;
+                }
+            }
+            .bf16(values) => {
+                var index: usize = 0;
+                while index < values.len() {
+                    numbers.push(compute.f32_as_f64(
+                        compute.bfloat_to_f32(values[index])
+                    ));
+                    index = index + 1;
+                }
+            }
+        }
         var cursor: usize = 0;
-        return build_tensor_array(ctx, tensor, 0, &cursor);
+        return build_number_array(ctx, numbers[..], tensor_spec.dimensions[..], 0, &cursor);
     }
     return js.type_error(ctx, "Tensor has been disposed");
 }
@@ -844,32 +885,25 @@ fn build_view_array_bytes(ctx: *c_void, data: *const c_uchar, dtype: DType,
     return result;
 }
 
-fn build_tensor_array(ctx: *c_void, tensor: Tensor, depth: usize,
-    cursor: &usize
+fn build_number_array(ctx: *c_void, numbers: []const f64,
+    dimensions: []const usize, depth: usize, cursor: &usize
 ): js.JsValue {
-    const tensor_spec = compute.tensor_spec(tensor);
-    const dimensions = tensor_spec.dimensions[..];
     if depth == dimensions.len() {
         var selected: usize = 0;
         unchecked {
             selected = cursor;
         }
-        const value = tensor_number(tensor, selected)
-        catch (error_code) {
-            const ignored = error_code;
-            return js.type_error(ctx, "invalid Tensor");
-        };
         unchecked {
             cursor = selected + 1;
         }
-        return js.new_number(ctx, value);
+        return js.new_number(ctx, numbers[selected]);
     }
     const result = js.new_array(ctx);
     var index: usize = 0;
     while index < dimensions[depth] {
         const ignored_item = js.set_property_uint32(ctx, result,
             index as c_uint,
-            build_tensor_array(ctx, tensor, depth + 1, cursor)
+            build_number_array(ctx, numbers, dimensions, depth + 1, cursor)
         );
         const ignored = ignored_item;
         index = index + 1;
