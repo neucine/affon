@@ -6,6 +6,13 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+### Changed
+
+- upgraded the Affon Cyna host and its pinned Hao and Tensor dependencies to Cyna 0.8.0
+- updated environment, JSON, and ownership calls for the Cyna 0.8.0 standard APIs
+
 ## [0.4.2] - 2026-11-15
 
 ### Added

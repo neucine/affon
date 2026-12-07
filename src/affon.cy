@@ -12,7 +12,7 @@ fn read_env(key: string): ?string {
     return env[key];
 }
 
-pub const version = "0.4.2";
+pub const version = "0.5.0";
 
 fn join2(root: string, child: string): string {
     const parts: [2]string = [root.clone(), child];
