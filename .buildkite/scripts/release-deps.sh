@@ -72,6 +72,12 @@ export AFFON_SITE_HAO_REF="$hao_pin"
 clone_pinned hao "$hao_pin" hao
 clone_pinned tensor "$compute_pin" tensor
 
+# Publish only needs the pinned checkouts, not compiled dependencies. Verify
+# jobs build them so the archives they produce are the ones we ship.
+if [ "${AFFON_DEPS_CHECKOUT_ONLY:-}" = 1 ]; then
+  return 0
+fi
+
 # Hao's Cyna manifests link the transpiler from its checkout-local target path.
 # Keep Cargo's output there so the pinned dependency layout works in CI.
 export CARGO_TARGET_DIR="$workspace/hao/libs/transpiler/target"

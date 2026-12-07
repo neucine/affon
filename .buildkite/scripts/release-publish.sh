@@ -21,6 +21,7 @@ export AFFON_RELEASE_TAG="$tag" AFFON_R2_UPLOAD_TOOL=wrangler
 export AFFON_SITES_REPO="${AFFON_SITES_REPO:-/Users/chao.yang/Private/sites}"
 export AFFON_SITE_HAO_REPO="${AFFON_SITE_HAO_REPO:-/Users/chao.yang/Private/hao}"
 
+export AFFON_DEPS_CHECKOUT_ONLY=1
 source "$root/.buildkite/scripts/release-deps.sh"
 rm -rf dist/release
 buildkite-agent artifact download 'dist/release/*' . --step merged-collect
