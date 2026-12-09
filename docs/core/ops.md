@@ -82,7 +82,7 @@ $$
 Comparisons follow the same shape rule but return an `i64` mask:
 
 $$
-\operatorname{eq}(a,b)_i =
+\mathrm{eq}(a,b)_i =
 \begin{cases}
 1 & a_i=b_i,\\
 0 & a_i\ne b_i.
@@ -102,7 +102,7 @@ leading axes run in parallel.*
 For matrices and batched matrices:
 
 $$
-C[\ldots,i,j] = \sum_{k=0}^{K-1} A[\ldots,i,k]\,B[\ldots,k,j].
+C[\ldots,i,j] = \sum_{k=0}^{K-1} A[\ldots,i,k]\thinspace B[\ldots,k,j].
 $$
 
 The shape rule is:
@@ -115,7 +115,7 @@ Both operands must have rank at least two. Their contracting $K$ dimensions
 must match, while the leading dimensions broadcast. `dot` is the vector form:
 
 $$
-\operatorname{dot}(a,b) = \sum_i a_i b_i.
+\mathrm{dot}(a,b) = \sum_i a_i b_i.
 $$
 
 ## Reductions
@@ -128,7 +128,7 @@ produces one output row per batch. Axis 0 (batch) and axis 2 (feature) remain.*
 For a reduction over one axis $r$:
 
 $$
-\operatorname{reduce}(x)_{p} = \bigoplus_{q \in r} x_{p,q},
+\mathrm{reduce}(x)_{p} = \bigoplus_{q \in r} x_{p,q},
 $$
 
 where $\bigoplus$ is the operation's rule: sum, mean, minimum, maximum,
@@ -220,7 +220,7 @@ the remaining sizes are compacted into the new output shape:
 | `mean` | $\frac{1}{N}\sum_i x_i$ |
 | `min`, `max` | smallest or largest value |
 | `variance` | $\frac{1}{N}\sum_i x_i^2-\mu^2$ |
-| `std` | $\sqrt{\operatorname{variance}}$ |
+| `std` | $\sqrt{\mathrm{variance}}$ |
 | `argmin`, `argmax` | zero-based `i64` index of the extreme value |
 
 Variance and standard deviation use the population denominator $N$.
@@ -230,7 +230,7 @@ With `keep_dims: true`, the input rank is kept and every dimension becomes
 size one:
 
 $$
-[2,3,4] \xrightarrow{\ \operatorname{sum}(\text{axis}=1,\ \text{keep\_dims}=\text{true})\ } [2,1,4].
+[2,3,4] \xrightarrow{\ \mathrm{sum}(\text{axis}=1,\ \text{keep\_dims}=\text{true})\ } [2,1,4].
 $$
 
 `reduce_to_shape` reverses broadcasting. It sums the axes that are missing from
@@ -254,17 +254,17 @@ They do not remove an axis.
 For a normalization group with values $x_i$:
 
 $$
-\operatorname{LayerNorm}(x)_i =
+\mathrm{LayerNorm}(x)_i =
 \frac{x_i-\mu}{\sqrt{\sigma^2+\epsilon}},
 \qquad
-\mu = \operatorname{mean}(x_i),
+\mu = \mathrm{mean}(x_i),
 \quad
-\sigma^2 = \operatorname{mean}\bigl((x_i-\mu)^2\bigr).
+\sigma^2 = \mathrm{mean}\bigl((x_i-\mu)^2\bigr).
 $$
 
 $$
-\operatorname{RMSNorm}(x)_i =
-\frac{x_i}{\sqrt{\operatorname{mean}(x_i^2)+\epsilon}}.
+\mathrm{RMSNorm}(x)_i =
+\frac{x_i}{\sqrt{\mathrm{mean}(x_i^2)+\epsilon}}.
 $$
 
 Both operations normalize the suffix that starts at `axis`:
@@ -272,8 +272,8 @@ Both operations normalize the suffix that starts at `axis`:
 $$
 \begin{aligned}
 x &: [B,T,D],\\
-\operatorname{layer\_norm}(x,2) &: \text{one group per } D\text{ vector},\\
-\operatorname{layer\_norm}(x,1) &: \text{one group per } T\times D\text{ block}.
+\mathrm{layer\_norm}(x,2) &: \text{one group per } D\text{ vector},\\
+\mathrm{layer\_norm}(x,1) &: \text{one group per } T\times D\text{ block}.
 \end{aligned}
 $$
 
@@ -282,13 +282,13 @@ The default $\epsilon$ is $10^{-5}$ and must be positive.
 Softmax and log-softmax keep the shape and normalize one axis:
 
 $$
-\operatorname{softmax}(x)_i =
+\mathrm{softmax}(x)_i =
 \frac{\exp(x_i-\max_j x_j)}
      {\sum_j \exp(x_j-\max_j x_j)},
 $$
 
 $$
-\operatorname{log\_softmax}(x)_i =
+\mathrm{log\_softmax}(x)_i =
 (x_i-\max_j x_j) - \log\sum_j \exp(x_j-\max_j x_j).
 $$
 
@@ -313,7 +313,7 @@ an axis. It is documented under [Normalization](#normalization).
 | --- | --- |
 | `relu` | $\max(x,0)$ |
 | `sigmoid` | $\sigma(x)=\dfrac{1}{1+e^{-x}}$ |
-| `silu` | $x\,\sigma(x)$ |
+| `silu` | $x\thinspace\sigma(x)$ |
 | `tanh` | $\dfrac{e^{2x}-1}{e^{2x}+1}$ |
 | `erf` | standard error function |
 | `gelu` | $\tfrac12 x\left(1+\tanh\left(\sqrt{\tfrac{2}{\pi}}\left(x+0.044715x^3\right)\right)\right)$ |
@@ -414,38 +414,38 @@ operation needs that layout.
 Every loss returns a one-element tensor `[1]`.
 
 $$
-\operatorname{MSE}(p,t) = \operatorname{mean}\bigl((p-t)^2\bigr)
+\mathrm{MSE}(p,t) = \mathrm{mean}\bigl((p-t)^2\bigr)
 $$
 
 $$
-\operatorname{MAE}(p,t) = \operatorname{mean}\bigl(\lvert p-t\rvert\bigr)
+\mathrm{MAE}(p,t) = \mathrm{mean}\bigl(\lvert p-t\rvert\bigr)
 $$
 
 $$
-\operatorname{BCE}(p,t) =
--\operatorname{mean}\bigl(t\ln(p+\epsilon)+(1-t)\ln(1-p+\epsilon)\bigr)
+\mathrm{BCE}(p,t) =
+-\mathrm{mean}\bigl(t\ln(p+\epsilon)+(1-t)\ln(1-p+\epsilon)\bigr)
 $$
 
 For `binary_cross_entropy`, $\epsilon=10^{-7}$ for `f32` and $10^{-15}$ for
 other dtypes.
 
 $$
-\operatorname{BCEWithLogits}(z,t) =
-\operatorname{mean}\bigl(\operatorname{relu}(z)-zt+\ln(1+e^{-\lvert z\rvert})\bigr)
+\mathrm{BCEWithLogits}(z,t) =
+\mathrm{mean}\bigl(\mathrm{relu}(z)-zt+\ln(1+e^{-\lvert z\rvert})\bigr)
 $$
 
 For indexed class labels:
 
 $$
-\operatorname{cross\_entropy}(z,y) =
--\operatorname{mean}\bigl(\ln\operatorname{softmax}(z)_y\bigr).
+\mathrm{cross\_entropy}(z,y) =
+-\mathrm{mean}\bigl(\ln\mathrm{softmax}(z)_y\bigr).
 $$
 
 For dense targets:
 
 $$
-\operatorname{dense\_cross\_entropy}(z,t) =
--\operatorname{mean}\sum_c t_c\ln\operatorname{softmax}(z)_c.
+\mathrm{dense\_cross\_entropy}(z,t) =
+-\mathrm{mean}\sum_c t_c\ln\mathrm{softmax}(z)_c.
 $$
 
 `log_softmax_nll` returns the same dense value as `dense_cross_entropy`.
@@ -467,10 +467,10 @@ second, not last.
 
 ![Packing eight 4-bit weights into one U32 word, least significant bits first](./diagrams/ops-quantized.svg)
 
-*A 32-bit word holds $32/b$ values. The example uses $b=4$, so one word holds
-eight values.*
+A 32-bit word holds $32/b$ values. The example uses $b=4$, so one word holds
+eight values.
 
-Let $b\in\{2,4,8\}$, let $L=32/b$ be the number of values in one word, and
+Let $b\in\lbrace 2,4,8\rbrace$, let $L=32/b$ be the number of values in one word, and
 let $g$ be the group size. The quantized weight is decoded from the packed
 word:
 
@@ -478,7 +478,7 @@ $$
 \tilde w_{n,k} =
 \left\lfloor
 \frac{P_{n,\lfloor k/L\rfloor}}
-     {2^{b\,(k\bmod L)}}
+     {2^{b\thinspace(k\bmod L)}}
 \right\rfloor
 \bmod 2^b.
 $$
@@ -487,7 +487,7 @@ The affine weight and output are:
 
 $$
 W_{n,k} =
-s_{n,\lfloor k/g\rfloor}\,\tilde w_{n,k}
+s_{n,\lfloor k/g\rfloor}\thinspace\tilde w_{n,k}
 +\beta_{n,\lfloor k/g\rfloor},
 $$
 
