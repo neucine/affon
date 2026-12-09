@@ -209,5 +209,86 @@ class RunCaseTest(unittest.TestCase):
         self.assertEqual(comparison['mismatched'], ['operator_peer_contract'])
 
 
+class PeerStabilityTest(unittest.TestCase):
+    def case_file(self, device):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / 'case.json'
+        path.write_text(json.dumps({'id': f'{device}/f32/add/small_dense',
+                                    'op': 'add', 'dtype': 'f32',
+                                    'shape': [2, 4], 'layout': 'dense'}))
+        return path
+
+    def benchmark(self):
+        path = ROOT / 'test/parity/reference/benchmark-cells-pytorch.py'
+        spec = importlib.util.spec_from_file_location('peer_stability_bench', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_spread_thresholds_map_to_verdicts(self):
+        bench = self.benchmark()
+        # Per-round ratio of Affon median to peer median; spread is max/min.
+        def rows(ratios):
+            return [{'affon_samples_ms': [r * 0.01], 'peer_samples_ms': [0.01]}
+                    for r in ratios]
+        self.assertEqual(bench.peer_stability(rows([1.0, 1.0, 1.0]))['verdict'], 'stable')
+        self.assertEqual(bench.peer_stability(rows([1.0, 1.25]))['verdict'], 'stable')
+        self.assertEqual(bench.peer_stability(rows([1.0, 1.5]))['verdict'], 'marginal')
+        self.assertEqual(bench.peer_stability(rows([1.0, 3.6]))['verdict'], 'unstable')
+        self.assertEqual(bench.peer_stability(rows([1.0]))['verdict'], 'insufficient')
+        self.assertIsNone(bench.peer_stability(rows([1.0]))['spread_factor'])
+        self.assertEqual([round(value, 6) for value in
+                          bench.peer_stability(rows([1.0, 3.6]))['round_ratios']], [1.0, 3.6])
+
+    def test_run_one_records_stability_and_bumps_protocol(self):
+        self.assertEqual(runner.TIMING_PROTOCOL, 'device-completion-no-readback-v2')
+        probes = runner.load('probe_for_test', 'probe-capabilities.py')
+        case = self.case_file('metal')
+        cell = 'metal/f32/add/small_dense'
+        stability = {'round_ratios': [1.1, 1.2], 'spread_factor': 1.09, 'verdict': 'stable'}
+
+        def measure(binary, selected, iterations, samples, rounds, target, kind):
+            return {'cell_id': cell, 'kind': kind,
+                    'correctness': {'passed': True, 'max_abs_error': 0, 'tolerance': 0.001},
+                    'affon_samples_ms': [1.0, 1.1], 'peer_samples_ms': [0.9, 1.0],
+                    'ratio_of_medians': 1.1, 'peer_stability': stability, 'device_state': None}
+
+        def load(name, path):
+            if path == 'probe-capabilities.py':
+                return probes
+            return SimpleNamespace(one=measure)
+
+        def subprocess_run(command, check, **kwargs):
+            if 'probe-capabilities.py' in str(command[1]):
+                catalog = json.loads(Path(command[command.index('--catalog') + 1]).read_text())
+                Path(command[command.index('--output') + 1]).write_text(json.dumps({
+                    'binary_sha256': 'a' * 64, 'catalog_sha256': 'b' * 64,
+                    'cases': [{'id': catalog['cases'][0]['id'], 'status': 'correct',
+                               'maximum_error': 0, 'tolerance': 0.001}]}))
+
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            binary = base / 'affon'
+            binary.write_bytes(b'binary')
+            args = SimpleNamespace(case=case, catalog=None, cell=[], binary=binary,
+                                   output_dir=base / 'out', iterations=10, samples=3,
+                                   rounds=2, baseline=None, timing_factor=1.5)
+            with patch.dict('sys.modules', {'torch': SimpleNamespace(__version__='2.0')}), \
+                    patch.object(runner, 'load', side_effect=load), \
+                    patch.object(runner, 'capture_source_identity', return_value={
+                        'affon': {'commit': 'a' * 40, 'dirty': False},
+                        'tensor': {'commit': 'b' * 40, 'dirty': False},
+                        'cyna': {'version': 'cyna test', 'executable_sha256': 'c' * 64},
+                    }), \
+                    patch.object(runner, 'target_for', return_value='same-target'), \
+                    patch.object(runner.subprocess, 'run', side_effect=subprocess_run):
+                runner.run(args)
+            result = json.loads((base / 'out/result.json').read_text())
+            self.assertEqual(result['timing']['operator_peer']['peer_stability'], stability)
+            self.assertIsNone(result['timing']['operator_peer']['device_state'])
+            self.assertEqual(result['timing_protocol'], 'device-completion-no-readback-v2')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -280,8 +280,21 @@ def pytorch(case, iterations, samples, kind="operator_peer"):
     indices = sorted(set([0, len(output) // 4, len(output) // 2, len(output) * 3 // 4, len(output) - 1]))
     output_samples = [{"index": index, "value": output[index]} for index in indices]
     output_checksum = sum(output)
-    for _ in range(20):
+    # Bring the device to a steady clock before measuring. A fixed call count
+    # is too short after the peer process has idled behind an Affon subprocess
+    # gap, which is what makes the first measured round of a case run slow. Run
+    # at least the original twenty calls, then keep calling until a time budget
+    # is met so the ramp-up cost is paid in warm-up rather than in timing.
+    warmup_seconds = float(os.environ.get('AFFON_CELL_PEER_WARMUP_SECONDS', '0.25'))
+    warm_started = time.perf_counter()
+    completed = 0
+    while completed < 20 or time.perf_counter() - warm_started < warmup_seconds:
         run()
+        completed += 1
+    if device == "cuda":
+        torch.cuda.synchronize()
+    elif device == "mps":
+        torch.mps.synchronize()
     samples_ms = []
     execution_ms, readback_ms = [], []
     for _ in range(samples):
@@ -309,6 +322,44 @@ def pytorch(case, iterations, samples, kind="operator_peer"):
                              {'shape': output_shape, 'dtype': 'i64', 'count': len(output) // 2}]} if op == 'topk' else {}),
             "output_samples": output_samples,
             "output_checksum": output_checksum}, {"total_ms": samples_ms, "execution_ms": execution_ms, "readback_ms": readback_ms}
+
+
+def device_state(case):
+    # Record the accelerator clock and power-management state that the peer was
+    # measured in. This is not used to decide pass or fail; it lets a later
+    # reader see that two runs of the same case were not comparable.
+    backend = case["id"].split("/")[0]
+    if backend != "cuda":
+        return None
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=clocks.sm,clocks.mem,persistence_mode",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=5).stdout.strip()
+    except Exception:
+        return None
+    if not out:
+        return None
+    sm, mem, persist = (part.strip() for part in out.split(",", 2))
+    return {"clocks_sm_mhz": sm, "clocks_mem_mhz": mem, "persistence_mode": persist}
+
+
+def peer_stability(measurements):
+    # The peer baseline is not a fixed number on a shared accelerator, so a
+    # single ratio can be an artifact of when it ran. Each round already pairs
+    # an Affon sample group with a peer sample group in the same window, so the
+    # spread of the per-round ratios is the cheapest honest measure of how much
+    # to trust this case. A narrow spread means the ratio is repeatable; a wide
+    # spread means the peer moved and the case needs a paired rerun before its
+    # number is treated as real.
+    round_peer = [statistics.median(row["peer_samples_ms"]) for row in measurements]
+    round_ratios = [statistics.median(row["affon_samples_ms"]) / median
+                    for row, median in zip(measurements, round_peer) if median]
+    if len(round_ratios) < 2 or min(round_ratios) <= 0:
+        return {"round_ratios": round_ratios, "spread_factor": None, "verdict": "insufficient"}
+    spread = max(round_ratios) / min(round_ratios)
+    verdict = "stable" if spread <= 1.3 else "marginal" if spread <= 1.6 else "unstable"
+    return {"round_ratios": round_ratios, "spread_factor": spread, "verdict": verdict}
 
 
 def one(binary, case, iterations, samples, rounds, target, kind="operator_peer"):
@@ -386,6 +437,8 @@ def one(binary, case, iterations, samples, rounds, target, kind="operator_peer")
                             "checked_elements": len(peer_output["output_samples"]),
                             "total_elements": peer_output["output_count"]},
             "rounds": measurements, "affon_samples_ms": affon_samples, "peer_samples_ms": peer_samples,
+            "device_state": device_state(case),
+            "peer_stability": peer_stability(measurements),
             "phase_medians_ms": {key: statistics.median(sample for row in measurements for sample in row[key])
                                  for key in ("affon_execution_ms", "affon_readback_ms", "peer_execution_ms", "peer_readback_ms")},
             "ratio_of_medians": statistics.median(affon_samples) / statistics.median(peer_samples),

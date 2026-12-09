@@ -2,6 +2,19 @@
 
 A parity case names one workload. Its run checks Affon output against an independent reference, then checks output and timing against a peer doing the same work. The reported timing measures execution through device completion. Full host materialization with `to_array()` or `tolist()` is recorded separately and does not affect the timing ratio. Timing runs only after the numerical check passes. A failed check still saves its result and makes the command fail.
 
+The peer is not a fixed number. On a shared accelerator it changes between
+runs, because the device is still ramping its clocks when the peer first
+touches it. Since protocol `device-completion-no-readback-v2` the runner warms
+the peer to a steady clock before each measured round, and every timing result
+carries two extra fields so a reader can see how much to trust the ratio:
+`peer_stability` (a `stable`/`marginal`/`unstable` verdict from the spread of
+the per-round ratios) and `device_state` (the SM clock, memory clock, and
+persistence mode the peer was measured in). Tune the warm-up with
+`AFFON_CELL_PEER_WARMUP_SECONDS` (default 0.25; use about 0.6 on a cold
+desktop GPU). A case that comes back `marginal` or `unstable` needs a paired
+same-window rerun before its ratio is treated as real. See the CUDA
+investigation note in the architecture record for the measurements behind this.
+
 The independent reference and the timing peer use the relative tolerance
 defined in `case.py`. Keep one policy so a result that passes numerical
 correctness is not rejected again by a stricter timing check.

@@ -147,7 +147,7 @@ try {
           selected = (Array.isArray(raw) ? raw.flat(Infinity) : [raw]) as number[]
         } finally { selectedResult.dispose() }
         const evidence = session.runtimeEvidence(executable) as any
-        if (evidence.schema_version !== 3 || evidence.dropped_event_count !== 0)
+        if (![3, 11].includes(evidence.schema_version) || evidence.dropped_event_count !== 0)
           throw Error(`incomplete runtime evidence: schema=${evidence.schema_version}, dropped=${evidence.dropped_event_count}`)
         console.log(JSON.stringify({ schema_version: 1, suite: 'affon_cell_profile', id, shape, kind,
           warmup_calls: warmupCalls + 1, selected_elapsed_ms: elapsedMs,

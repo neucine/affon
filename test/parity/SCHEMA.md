@@ -44,7 +44,7 @@ Schema version 1 results remain valid.
   "catalog_case_count": 11948,
   "selected_case_count": 66,
   "selection_mode": "filtered",
-  "timing_protocol": "device-completion-no-readback-v1",
+  "timing_protocol": "device-completion-no-readback-v2",
   "source": {
     "affon": {
       "version": "0.4.2",
@@ -96,6 +96,30 @@ the binary hash and raw samples remain the authoritative record of what ran.
 The installed Cyna compiler is identified by version and executable hash.
 Set `CYNA_SOURCE_ROOT` when the compiler is built from a source checkout to
 also record its Git revision.
+
+## Timing stability fields
+
+The PyTorch peer measures against a device whose clock changes with load, so a
+single ratio can be an artifact of when it ran rather than of Affon. From
+timing protocol `device-completion-no-readback-v2` the runner warms the peer to
+a steady clock before every measured round and records two fields on each
+passing timing kind (`operator_peer`, `program_peer`). They sit beside
+`affon_median_ms`, `peer_median_ms`, and `ratio`, and outside the peer
+report `contract`, so they never affect the contract comparison that decides
+whether two runs are timing-comparable.
+
+| Field | Meaning |
+| --- | --- |
+| `peer_stability.verdict` | `stable` when the per-round ratios stay within 1.3x of each other, `marginal` up to 1.6x, `unstable` beyond that, and `insufficient` when fewer than two rounds exist. |
+| `peer_stability.spread_factor` | The largest per-round ratio divided by the smallest. A narrow spread means the ratio is repeatable. |
+| `peer_stability.round_ratios` | Each round's median of Affon divided by peer, kept so the verdict can be re-derived. |
+| `device_state` | The SM clock, memory clock, and persistence mode read with `nvidia-smi` after the run, on CUDA only; otherwise absent. |
+
+The 1.3 and 1.6 thresholds are chosen constants, not statistics: a within-run
+spread at or below 1.3 was observed to track a repeatable cross-run number, and
+anything wider means the peer moved while measuring. Treat `marginal` and
+`unstable` as "rerun paired in one window before trusting this ratio". A v1
+result has neither field; a report shows its stability as `not recorded`.
 
 ## Historical versions
 

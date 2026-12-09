@@ -20,7 +20,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from case import contract_hash, normalize
 
-TIMING_PROTOCOL = 'device-completion-no-readback-v1'
+# v2 warms the peer to a steady device clock before each measured round and
+# records the per-round peer spread, because the PyTorch baseline is not a fixed
+# number on a shared accelerator. Results under v1 are not timing-comparable
+# with v2; the report keys movement on the protocol so the two never mix.
+TIMING_PROTOCOL = 'device-completion-no-readback-v2'
 
 
 @dataclass(frozen=True)
@@ -291,7 +295,10 @@ def run_one(args, case, output, baseline=None, selection=None, source=None):
                     'status': status,
                     'affon_median_ms': statistics.median(report['affon_samples_ms']),
                     'peer_median_ms': statistics.median(report['peer_samples_ms']),
-                    'ratio': report['ratio_of_medians'], 'report': report}
+                    'ratio': report['ratio_of_medians'],
+                    'peer_stability': report.get('peer_stability'),
+                    'device_state': report.get('device_state'),
+                    'report': report}
             except Exception as error:
                 result['timing'][kind] = {'status': 'error',
                                           'error': f'{type(error).__name__}: {error}'}
@@ -306,10 +313,13 @@ def run_one(args, case, output, baseline=None, selection=None, source=None):
         result['comparison'] = compare_one(json.loads(base.read_text()), result,
                                            args.timing_factor)
     (output / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+    operator = result['timing']['operator_peer']
+    stability = (operator.get('peer_stability') or {}).get('verdict')
     print(json.dumps({'case': case['id'], 'passed': result['passed'],
                       'numerical': numerical['status'],
-                      'operator_peer': result['timing']['operator_peer']['status'],
-                      'operator_ratio': result['timing']['operator_peer'].get('ratio'),
+                      'operator_peer': operator['status'],
+                      'operator_ratio': operator.get('ratio'),
+                      'peer_stability': stability,
                       'program_peer': result['timing']['program_peer']['status'],
                       'program_ratio': result['timing']['program_peer'].get('ratio'),
                       'timing_suspects': [kind for kind, row in result.get('comparison', {}).get('timing', {}).items()
