@@ -115,6 +115,7 @@ pub fn run(): i32 {
         const runtime = Runtime.init();
         if runtime is host {
             defer host.deinit();
+            defer affon.cleanup();
             const modules_root = affon.hao_modules_root(root_path);
             if modules_root is modules_path {
                 if install_std(&host, modules_path) != 0 {

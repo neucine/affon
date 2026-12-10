@@ -5,7 +5,11 @@ import { Env } from std.process;
 import { write_stderr } from hao.stderr;
 import { join } from std.path;
 import .js.checkpoint.native as checkpoint_native;
-import .js.compute.native;
+import .js.compute.native as compute_native;
+
+pub fn cleanup(): void {
+    compute_native.cleanup();
+}
 
 fn read_env(key: string): ?string {
     var env = Env.load() catch (problem) { return none; };
@@ -173,7 +177,7 @@ fn register_modules(runtime: &const Runtime, root: string): i32 {
 }
 
 pub fn register(runtime: &const Runtime, root: string): i32 {
-    if native.register(runtime) != 0 {
+    if compute_native.register(runtime) != 0 {
         write_stderr("Unable to register the Affon compute native module\n");
         return 1;
     }

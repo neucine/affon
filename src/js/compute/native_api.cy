@@ -133,6 +133,74 @@ var telemetry_host_handle: usize = 0;
 
 var readback_scratch_address: usize = 0;
 
+// A tensor wrapper reports its ndim, dtype, shape, device, and six methods,
+// and every tensor of one dtype, shape, and device reports the same values.
+// Instead of rebuilding them for each wrapper, the first wrapper for a shape
+// builds them once into a prototype object and later wrappers inherit from it.
+// This shares the metadata and methods while each tensor keeps its own object.
+//
+// The table is direct-mapped: each shape hashes to one slot, and two shapes
+// that land on the same slot replace each other, so a process that visits many
+// shapes pays a rebuild instead of growing without bound.
+struct TensorShapeKey {
+    dtype_code: u8;
+    device_length: u8;
+    device_bytes: [16]u8;
+    rank: usize;
+    dims: [8]usize;
+}
+
+struct TensorShapeCache {
+    // Serial of the JS context owning `prototype`. A freed context's address
+    // can be reused by a later runtime, so a cached value is only reusable
+    // when the serial still matches. Zero means the slot is empty.
+    context: i64;
+    context_pointer: usize;
+    key: TensorShapeKey;
+    prototype: ?js.JsValue;
+}
+
+const shape_cache_slots: usize = 64;
+const shape_cache_rank_limit: usize = 8;
+const shape_cache_device_limit: usize = 16;
+
+const empty_shape_key: TensorShapeKey = TensorShapeKey {
+    dtype_code: 0,
+    device_length: 0,
+    device_bytes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    rank: 0,
+    dims: [0, 0, 0, 0, 0, 0, 0, 0]
+};
+
+var shape_cache: [64]TensorShapeCache = [TensorShapeCache {
+    context: 0,
+    context_pointer: 0,
+    key: empty_shape_key,
+    prototype: none
+}] ** 64;
+
+pub fn release_shape_cache(): void {
+    var index: usize = 0;
+    while index < shape_cache_slots {
+        const row = shape_cache[index];
+        if row.prototype is held {
+            if row.context_pointer != 0 {
+                const context = row.context_pointer as~ *c_void;
+                if js.context_serial(context) == row.context {
+                    js.free_value(context, held);
+                }
+            }
+        }
+        shape_cache[index] = TensorShapeCache {
+            context: 0,
+            context_pointer: 0,
+            key: empty_shape_key,
+            prototype: none
+        };
+        index = index + 1;
+    }
+}
+
 pub fn configure(runtime: &const Runtime): void {
     telemetry_host_handle = runtime.handle as usize;
 }
@@ -575,6 +643,159 @@ fn element_count(dimensions: []const usize): ?usize {
     return count;
 }
 
+// Two keys identify the same shared description only when every field matches,
+// so a shape never inherits another shape's dimensions.
+fn shape_keys_match(left: &const TensorShapeKey,
+    right: &const TensorShapeKey
+): bool {
+    if left.dtype_code != right.dtype_code {
+        return false;
+    }
+    if left.rank != right.rank {
+        return false;
+    }
+    if left.device_length != right.device_length {
+        return false;
+    }
+    var index: usize = 0;
+    while index < shape_cache_device_limit {
+        if left.device_bytes[index] != right.device_bytes[index] {
+            return false;
+        }
+        index = index + 1;
+    }
+    index = 0;
+    while index < left.rank {
+        if left.dims[index] != right.dims[index] {
+            return false;
+        }
+        index = index + 1;
+    }
+    return true;
+}
+
+fn shape_key_hash(key: &const TensorShapeKey): usize {
+    var total: usize = 0;
+    total = total *% 31 +% key.dtype_code as usize;
+    total = total *% 31 +% key.device_length as usize;
+    var index: usize = 0;
+    while index < shape_cache_device_limit {
+        total = total *% 31 +% key.device_bytes[index] as usize;
+        index = index + 1;
+    }
+    total = total *% 31 +% key.rank;
+    index = 0;
+    while index < key.rank {
+        total = total *% 31 +% key.dims[index];
+        index = index + 1;
+    }
+    return total;
+}
+
+fn shape_key(dtype: DType, dimensions: []const usize,
+    device: string
+): ?TensorShapeKey {
+    if dimensions.len() > shape_cache_rank_limit {
+        return none;
+    }
+    const device_bytes = device.bytes();
+    if device_bytes.len() > shape_cache_device_limit {
+        return none;
+    }
+    var key = empty_shape_key;
+    unchecked {
+        key.dtype_code = dtype as u8;
+    }
+    key.device_length = device_bytes.len() as u8;
+    var index: usize = 0;
+    while index < device_bytes.len() {
+        key.device_bytes[index] = device_bytes[index];
+        index = index + 1;
+    }
+    key.rank = dimensions.len();
+    index = 0;
+    while index < dimensions.len() {
+        key.dims[index] = dimensions[index];
+        index = index + 1;
+    }
+    return key;
+}
+
+// Build the shared description for one dtype, shape, and device: the metadata
+// every tensor of that kind reports plus its six methods. Freezing it means no
+// wrapper can later replace a shared value and corrupt the others. The shape
+// array is frozen for the same reason, because one array is shared by every
+// wrapper of the shape.
+fn build_shape_prototype(ctx: *c_void, rank: usize, dtype: string,
+    dimensions: []const usize, device: string
+): js.JsValue {
+    const object = js.new_object(ctx);
+    js.set_number(ctx, object, "ndim", rank as f64);
+    js.set_string(ctx, object, "dtype", dtype);
+    const shape_value = js.new_array(ctx);
+    var index: usize = 0;
+    while index < dimensions.len() {
+        const ignored_shape = js.set_property_uint32(ctx, shape_value,
+            index as c_uint,
+            number(ctx, dimensions[index] as i64)
+        );
+        const ignored = ignored_shape;
+        index = index + 1;
+    }
+    const ignored_shape_frozen = js.freeze_object(ctx, shape_value);
+    const ignored_shape_field = js.set_property_str(
+        ctx, object, "shape", shape_value
+    );
+    const ignored = ignored_shape_field;
+    js.set_string(ctx, object, "device", device);
+    js.set_function(ctx, object, "item", tensor_item, 0);
+    js.set_function(ctx, object, "to_array", tensor_to_array, 0);
+    js.set_function(ctx, object, "to_bytes", tensor_to_bytes, 0);
+    js.set_function(ctx, object, "toString", tensor_text, 0);
+    js.set_function(ctx, object, "repr", tensor_text, 0);
+    js.set_function(ctx, object, "dispose", tensor_dispose, 0);
+    const ignored_frozen = js.freeze_object(ctx, object);
+    return object;
+}
+
+// Return a usable reference to the shared description for this tensor shape,
+// building and caching it the first time. The caller frees what it is handed;
+// the table keeps its own reference for as long as the slot holds it.
+fn shape_prototype(ctx: *c_void, dtype: DType, dimensions: []const usize,
+    device: string
+): ?js.JsValue {
+    if shape_key(dtype, dimensions, device) is key {
+        const context = js.context_serial(ctx);
+        const slot = shape_key_hash(&key) % shape_cache_slots;
+        const row = shape_cache[slot];
+        if row.prototype is held {
+            if shape_keys_match(&row.key, &key) {
+                if row.context == context {
+                    return js.dup_value(ctx, held);
+                }
+                // The owning context is gone, so this handle is stale and its
+                // storage has already been released with it. Drop the record
+                // rather than free through a context that no longer exists.
+            } else {
+                if row.context == context {
+                    js.free_value(ctx, held);
+                }
+            }
+        }
+        const built = build_shape_prototype(ctx, dimensions.len(),
+            dtype_name(dtype), dimensions, device
+        );
+        shape_cache[slot] = TensorShapeCache {
+            context: context,
+            context_pointer: ctx as~ usize,
+            key: key,
+            prototype: js.dup_value(ctx, built)
+        };
+        return built;
+    }
+    return none;
+}
+
 fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
     data_address: usize, resident: ?compute.TensorHandle,
     session: usize, session_generation: u32, dense: bool
@@ -584,12 +805,6 @@ fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
         return js.type_error(ctx, "Tensor capacity exhausted");
     }
     const tensor_generation = generation();
-    const dimension_count = tensor_spec.dimensions.len();
-    const selected_dtype = dtype_name(tensor_spec.dtype);
-    var dimensions: List<js.JsValue> = list<js.JsValue>();
-    for dimension in tensor_spec.dimensions[..] {
-        dimensions.push(number(ctx, dimension as i64));
-    }
     const box = new TensorBox {
         spec: tensor_spec,
         data_address: data_address,
@@ -603,15 +818,35 @@ fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
     tensor_sessions[handle] = session;
     tensor_alive[handle] = true;
     tensor_generations[handle] = tensor_generation;
+    const ignored_session = session;
+    const ignored_generation = session_generation;
+    // The spec moved into the box above, so read it back through the slot.
+    const stored = tensor_spec_value(handle);
+    const dimension_count = stored.dimensions.len();
+    const selected_dtype = dtype_name(stored.dtype);
+    // Share the description whenever the shape is one the table can hold, so a
+    // wrapper is a plain object with two identity numbers of its own.
+    const shared = shape_prototype(ctx, stored.dtype,
+        stored.dimensions[..], session_device(session)
+    );
+    if shared is description {
+        defer js.free_value(ctx, description);
+        const object = js.new_object_proto(ctx, description);
+        js.set_number(ctx, object, "__affon_handle", handle as f64);
+        js.set_number(ctx, object, "__affon_generation",
+            tensor_generation as f64
+        );
+        return object;
+    }
     const object = js.new_object(ctx);
     js.set_number(ctx, object, "ndim", dimension_count as f64);
     js.set_string(ctx, object, "dtype", selected_dtype);
     const shape_value = js.new_array(ctx);
     var index: usize = 0;
-    while index < dimensions.len() {
+    while index < dimension_count {
         const ignored_shape = js.set_property_uint32(ctx, shape_value,
             index as c_uint,
-            dimensions[index]
+            number(ctx, stored.dimensions[index] as i64)
         );
         const ignored = ignored_shape;
         index = index + 1;
@@ -625,8 +860,6 @@ fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
     js.set_number(ctx, object, "__affon_generation",
         tensor_generation as f64
     );
-    const ignored_session = session;
-    const ignored_generation = session_generation;
     js.set_function(ctx, object, "item", tensor_item, 0);
     js.set_function(ctx, object, "to_array", tensor_to_array, 0);
     js.set_function(ctx, object, "to_bytes", tensor_to_bytes, 0);

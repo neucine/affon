@@ -23,3 +23,7 @@ pub fn register(runtime: &const Runtime): i32 {
         }
     );
 }
+
+pub fn cleanup(): void {
+    api.release_shape_cache();
+}
