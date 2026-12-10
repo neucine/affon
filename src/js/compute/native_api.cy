@@ -117,12 +117,18 @@ var sessions: [64]SessionSlot = [SessionSlot {
 var tensor_pointers: [16384]usize = [0] ** 16384;
 var tensor_alive: [16384]bool = [false] ** 16384;
 var tensor_sessions: [16384]usize = [0] ** 16384;
+var tensor_generations: [16384]u32 = [0] ** 16384;
 var executable_pointers: [4096]usize = [0] ** 4096;
 var executable_alive: [4096]bool = [false] ** 4096;
 var executable_sessions: [4096]usize = [0] ** 4096;
-var next_session: usize = 0;
+var executable_generations: [4096]u32 = [0] ** 4096;
 var next_tensor: usize = 0;
 var next_executable: usize = 0;
+var handle_generation: u32 = 0;
+var tensor_free: [16384]usize = [0] ** 16384;
+var tensor_free_count: usize = 0;
+var executable_free: [4096]usize = [0] ** 4096;
+var executable_free_count: usize = 0;
 var telemetry_host_handle: usize = 0;
 
 var readback_scratch_address: usize = 0;
@@ -147,8 +153,74 @@ fn add_metric(metric: Metric, value: i64): void {
 }
 
 fn generation(): u32 {
-    const value = next_session + next_tensor + next_executable + 1;
-    return value as u32;
+    // Zero is reserved for wrappers that carry no stamp, so a stamp must never
+    // be zero; skipping it keeps validation sound across a 32-bit wrap.
+    handle_generation = handle_generation +% 1;
+    if handle_generation == 0 {
+        handle_generation = handle_generation +% 1;
+    }
+    return handle_generation;
+}
+
+fn object_generation(ctx: *c_void, value: js.JsValue): u32 {
+    const stored = property_int(ctx, value, "__affon_generation");
+    if stored is selected {
+        if selected >= 0 {
+            return selected as u32;
+        }
+    }
+    return 0;
+}
+
+// The three handle pools above allocate monotonically, so a disposed handle
+// must be recycled or a long-lived process exhausts capacity permanently,
+// regardless of how carefully the caller disposes. Reuse is only safe with a
+// generation stamp: a stale JS wrapper must fail validation instead of
+// operating on a different live object that happens to share its handle.
+
+fn tensor_slot_take(): ?usize {
+    if tensor_free_count > 0 {
+        tensor_free_count = tensor_free_count - 1;
+        return tensor_free[tensor_free_count];
+    }
+    if next_tensor >= maximum_tensors {
+        return none;
+    }
+    const handle = next_tensor;
+    next_tensor = next_tensor + 1;
+    return handle;
+}
+
+fn tensor_slot_give(handle: ?usize): void {
+    if handle is slot {
+        if slot < maximum_tensors and tensor_free_count < maximum_tensors {
+            tensor_free[tensor_free_count] = slot;
+            tensor_free_count = tensor_free_count + 1;
+        }
+    }
+}
+
+fn executable_slot_take(): ?usize {
+    if executable_free_count > 0 {
+        executable_free_count = executable_free_count - 1;
+        return executable_free[executable_free_count];
+    }
+    if next_executable >= maximum_executables {
+        return none;
+    }
+    const handle = next_executable;
+    next_executable = next_executable + 1;
+    return handle;
+}
+
+fn executable_slot_give(handle: ?usize): void {
+    if handle is slot {
+        if slot < maximum_executables and
+        executable_free_count < maximum_executables {
+            executable_free[executable_free_count] = slot;
+            executable_free_count = executable_free_count + 1;
+        }
+    }
 }
 
 fn session_generation(handle: usize): u32 {
@@ -507,11 +579,10 @@ fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
     data_address: usize, resident: ?compute.TensorHandle,
     session: usize, session_generation: u32, dense: bool
 ): js.JsValue {
-    if next_tensor >= maximum_tensors {
+    const handle = tensor_slot_take();
+    if handle is none {
         return js.type_error(ctx, "Tensor capacity exhausted");
     }
-    const handle = next_tensor;
-    next_tensor = next_tensor + 1;
     const tensor_generation = generation();
     const dimension_count = tensor_spec.dimensions.len();
     const selected_dtype = dtype_name(tensor_spec.dtype);
@@ -531,6 +602,7 @@ fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
     tensor_pointers[handle] = slot.leak() as~ usize;
     tensor_sessions[handle] = session;
     tensor_alive[handle] = true;
+    tensor_generations[handle] = tensor_generation;
     const object = js.new_object(ctx);
     js.set_number(ctx, object, "ndim", dimension_count as f64);
     js.set_string(ctx, object, "dtype", selected_dtype);
@@ -602,7 +674,9 @@ fn live_tensor(ctx: *c_void, value: js.JsValue): ?usize {
     if object_handle(ctx, value) is handle {
         if handle < maximum_tensors {
             if tensor_alive[handle] {
-                return handle;
+                if tensor_generations[handle] == object_generation(ctx, value) {
+                    return handle;
+                }
             }
         }
     }
@@ -1073,13 +1147,15 @@ fn tensor_dispose(ctx: *c_void, this_value: js.JsValue,
     const ignored_arguments = arguments_pointer;
     if object_handle(ctx, this_value) is handle {
         if handle < maximum_tensors {
-            if tensor_alive[handle] {
+            if tensor_alive[handle] and
+            tensor_generations[handle] == object_generation(ctx, this_value) {
                 tensor_alive[handle] = false;
                 const pointer = tensor_pointers[handle];
                 tensor_pointers[handle] = 0;
                 if pointer != 0 {
                     dispose_tensor_slot(pointer as~ *TensorSlot, handle);
                 }
+                tensor_slot_give(handle);
             }
         }
     }
@@ -2154,6 +2230,7 @@ fn session_dispose(ctx: *c_void, this_value: js.JsValue,
                                 pointer as~ *ExecutableSlot
                             );
                         }
+                        executable_slot_give(index);
                     }
                 }
                 index = index + 1;
@@ -2543,11 +2620,10 @@ fn compile_program(ctx: *c_void, _: js.JsValue, argument_count: c_int,
             $"Program lowering failed: {failure}"
         );
     };
-    if next_executable >= maximum_executables {
+    const handle = executable_slot_take();
+    if handle is none {
         return js.type_error(ctx, "Executable capacity exhausted");
     }
-    const handle = next_executable;
-    next_executable = next_executable + 1;
     const executable_generation = generation();
     const owner = sessions[session];
     const box = new ExecutableBox {
@@ -2574,6 +2650,7 @@ fn compile_program(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     executable_pointers[handle] = slot.leak() as~ usize;
     executable_sessions[handle] = session;
     executable_alive[handle] = true;
+    executable_generations[handle] = executable_generation;
     const object = js.new_object(ctx);
     js.set_number(ctx, object, "__affon_handle", handle as f64);
     js.set_number(ctx, object, "__affon_generation",
@@ -2587,7 +2664,10 @@ fn live_executable(ctx: *c_void, value: js.JsValue): ?usize {
     if object_handle(ctx, value) is handle {
         if handle < maximum_executables {
             if executable_alive[handle] {
-                return handle;
+                if executable_generations[handle] ==
+                object_generation(ctx, value) {
+                    return handle;
+                }
             }
         }
     }
@@ -2601,13 +2681,16 @@ fn executable_dispose(ctx: *c_void, this_value: js.JsValue,
     const ignored_arguments = arguments_pointer;
     if object_handle(ctx, this_value) is handle {
         if handle < maximum_executables {
-            if executable_alive[handle] {
+            if executable_alive[handle] and
+            executable_generations[handle] ==
+            object_generation(ctx, this_value) {
                 executable_alive[handle] = false;
                 const pointer = executable_pointers[handle];
                 executable_pointers[handle] = 0;
                 if pointer != 0 {
                     dispose_executable_slot(pointer as~ *ExecutableSlot);
                 }
+                executable_slot_give(handle);
             }
         }
     }

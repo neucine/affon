@@ -77,4 +77,70 @@ describe("Program execution lifecycle", () => {
     session.dispose()
   })
 
+  test("recycles tensor slots so a long dispose loop keeps working", () => {
+    // Handles used to be allocated monotonically, so a resident process that
+    // disposed every result still hit "Tensor capacity exhausted" after
+    // 16384 tensors. Stay past that cap and keep checking values.
+    const session = new Session()
+    try {
+      for (let round = 0; round < 20000; round++) {
+        const value = session.tensor([round % 7, round % 5])
+        if (round % 2500 === 0) expect(value.to_array()).toEqual([round % 7, round % 5])
+        value.dispose()
+      }
+    } finally { session.dispose() }
+  })
+
+  test("recycles executable slots across compile and dispose", () => {
+    const session = new Session()
+    try {
+      const source = program("recycled_compile", p => add(p.argument("value", Tensor.f32([2])), p.argument("other", Tensor.f32([2]))))
+      const value = session.tensor([1, 2])
+      const other = session.tensor([3, 4])
+      for (let round = 0; round < 5000; round++) {
+        const executable = session.compile(source)
+        if (round % 1000 === 0) {
+          const result = executable.run({ value, other })
+          expect(result.to_array()).toEqual([4, 6])
+          result.dispose()
+        }
+        executable.dispose()
+      }
+      value.dispose(); other.dispose()
+    } finally { session.dispose() }
+  })
+
+  test("rejects a stale Tensor wrapper after its slot is reused", () => {
+    // Recycling makes this the soundness guard: without a generation stamp the
+    // disposed wrapper would resolve to whichever live tensor took its handle.
+    const session = new Session()
+    try {
+      const first = session.tensor([1, 2])
+      const second = session.tensor([9, 9])
+      first.dispose()
+      const replacement = session.tensor([3, 4])
+      expect(replacement.to_array()).toEqual([3, 4])
+      expect(second.to_array()).toEqual([9, 9])
+      expect(() => first.to_array()).toThrow("Tensor has been disposed")
+      expect(() => first.item()).toThrow("Tensor has been disposed")
+      expect(() => add(first, second)).toThrow("tensor is not owned by a Session")
+      replacement.dispose(); second.dispose()
+    } finally { session.dispose() }
+  })
+
+  test("rejects a stale Executable wrapper after its slot is reused", () => {
+    const session = new Session()
+    try {
+      const source = program("stale_executable", p => add(p.argument("value", Tensor.f32([2])), p.argument("other", Tensor.f32([2]))))
+      const value = session.tensor([1, 2])
+      const other = session.tensor([3, 4])
+      const first = session.compile(source)
+      first.dispose()
+      const replacement = session.compile(source)
+      expect(replacement.run({ value, other }).to_array()).toEqual([4, 6])
+      expect(() => first.run({ value, other })).toThrow("Executable has been disposed")
+      value.dispose(); other.dispose()
+    } finally { session.dispose() }
+  })
+
 })
