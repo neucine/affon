@@ -26,7 +26,7 @@ platform's name.
 
 The release helper selects the matching platform manifest before building,
 regardless of a developer's last local test profile. All three release jobs
-use Cyna 0.8.0, with package-root imports such as `import tensor as t;` and
+use Cyna 0.9.0, with package-root imports such as `import tensor as t;` and
 the current `Env`, JSON, and ownership APIs.
 
 ## Prepare a release
