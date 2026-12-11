@@ -248,7 +248,7 @@ fn save_native(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         header_size = header_size / 256;
         prefix_index = prefix_index + 1;
     }
-    fs.write_bytes(path, output[..]) catch (error_code) {
+    fs.write(path, output[..]) catch (error_code) {
         const ignored = error_code;
         return js.type_error(
             ctx,
@@ -311,9 +311,9 @@ fn checkpoint_entries(header: &const json.Value,
                 continue;
             }
             if member.value is .object(metadata) {
-                const dtype_index = metadata.find("dtype");
-                const shape_index = metadata.find("shape");
-                const offsets_index = metadata.find("data_offsets");
+                const dtype_index = metadata.find_index("dtype");
+                const shape_index = metadata.find_index("shape");
+                const offsets_index = metadata.find_index("data_offsets");
                 if dtype_index is none {
                     return none;
                 }
@@ -423,7 +423,7 @@ fn checkpoint_result(ctx: *c_void, argument_count: c_int,
     if path is none {
         return js.type_error(ctx, "checkpoint.load expects a string path");
     }
-    const bytes = fs.read_bytes(path) catch (error_code) {
+    const bytes = fs.read<[:]u8>(path) catch (error_code) {
         const ignored = error_code;
         return js.type_error(
             ctx,
