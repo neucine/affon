@@ -117,6 +117,37 @@ describe("Program optimization", () => {
     }
   })
 
+  test("applies per-run learning rate overrides without recompiling", () => {
+    const model = program("learning_rate_override_model", p => mul(
+      p.argument("value", Tensor.f32([1])),
+      p.parameter("weight", Tensor.f32([1]), { initializer: { kind: "ones" } }),
+    ))
+    const loss = program("learning_rate_override_loss", p => mean(
+      p.argument("prediction", Tensor.f32([1])),
+    ))
+    const train = optimize(model, loss, sgd({ learning_rate: 0.1 }))
+    const session = new Session()
+    const state = session.initialize(train)
+    const value = session.tensor([2])
+    const executable = session.compile(train)
+    const parameterKey = train.inspect().parameters[0].provenance
+
+    executable.run({ value }, state, { learning_rate: 0.1 }).dispose()
+    expect(Math.abs((state.parameters[parameterKey].to_array() as number[])[0] - 0.8) < 1e-5).toBe(true)
+
+    executable.run({ value }, state, { learning_rate: 0 }).dispose()
+    expect(Math.abs((state.parameters[parameterKey].to_array() as number[])[0] - 0.8) < 1e-5).toBe(true)
+
+    executable.run({ value }, state).dispose()
+    expect(Math.abs((state.parameters[parameterKey].to_array() as number[])[0] - 0.6) < 1e-5).toBe(true)
+
+    expect(() => executable.run({ value }, state, { learning_rate: -1 })).toThrow("learning_rate")
+
+    value.dispose()
+    state.dispose()
+    session.dispose()
+  })
+
   test("combines reusable model and loss Programs while preserving inference state", () => {
     const model = program("reusable_classifier", p => {
       const x = p.argument("x", Tensor.f32([2, 2]))

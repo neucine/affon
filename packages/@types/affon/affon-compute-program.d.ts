@@ -69,6 +69,10 @@ declare module "affon:core" {
   }>;
   /** Named evaluated inputs supplied to Executable.run(). */
   export type ProgramArguments = Readonly<Record<string, Tensor>>;
+  /** Per-run execution overrides, such as the optimizer learning rate. */
+  export interface ExecutableRunOptions {
+    learning_rate?: number;
+  }
   /** Half-open slice range. A negative step reverses traversal. */
   export type SliceRange = Readonly<{ start: number; stop: number; step?: number }>;
   /** Static dtype, shape, and optional semantic-axis contract for a formal tensor. */
@@ -331,7 +335,7 @@ declare module "affon:core" {
     /** Return the immutable compiler/executable explanation for this variant. */
     explain(): CompilationExplanation;
     /** Validate named arguments and execute with optional initialized state. */
-    run(arguments_: ProgramArguments, state?: ExecutionState): EvaluatedProgramOutput<Out>;
+    run(arguments_: ProgramArguments, state?: ExecutionState, options?: ExecutableRunOptions): EvaluatedProgramOutput<Out>;
     dispose(): void;
     [Symbol.dispose](): void;
   }

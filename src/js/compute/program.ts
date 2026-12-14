@@ -60,6 +60,9 @@ export type TensorInitializerValue = TensorData | Readonly<{
   to_bytes(): ArrayBuffer
 }>
 export type ProgramArguments = Readonly<Record<string, Tensor>>
+export interface ExecutableRunOptions {
+  learning_rate?: number
+}
 export type SliceRange = Readonly<{ start: number; stop: number; step?: number }>
 export type TensorSpec = Readonly<{
   dtype: ProgramDType
@@ -1727,17 +1730,20 @@ export class Executable<Out extends FormalTensor | readonly FormalTensor[] = For
     const outputs = this.runNative(arguments_, state)
     return { primal: outputs[0], gradients: outputs.slice(1) }
   }
-  run(arguments_: ProgramArguments, state?: ExecutionState): EvaluatedProgramOutput<Out> {
+  run(arguments_: ProgramArguments, state?: ExecutionState, options?: ExecutableRunOptions): EvaluatedProgramOutput<Out> {
     if (this.session.telemetry && this.session.telemetry.bridgeTiming) {
-      return telemetry.trace("affon.executable.run", () => this.runCore(arguments_, state))
+      return telemetry.trace("affon.executable.run", () => this.runCore(arguments_, state, options))
     }
-    return this.runCore(arguments_, state)
+    return this.runCore(arguments_, state, options)
   }
-  private runCore(arguments_: ProgramArguments, state?: ExecutionState): EvaluatedProgramOutput<Out> {
+  private runCore(arguments_: ProgramArguments, state?: ExecutionState, options?: ExecutableRunOptions): EvaluatedProgramOutput<Out> {
     if (this.#disposed) throw new Error("Executable has been disposed")
     if (this.session.disposed) throw new Error("Session has been disposed")
     if (state && state.session !== this.session) throw new TypeError("ExecutionState belongs to a different Session")
     if (state?.disposed) throw new Error("ExecutionState has been disposed")
+    if (options?.learning_rate !== undefined && (!Number.isFinite(options.learning_rate) || options.learning_rate < 0)) {
+      throw new TypeError("learning_rate must be a finite non-negative number")
+    }
     if (this.optimization) {
       if (!state) throw new TypeError("optimize Executable.run requires an ExecutionState")
       let values: any[] = []
@@ -1746,7 +1752,10 @@ export class Executable<Out extends FormalTensor | readonly FormalTensor[] = For
         const evaluated = this.optimization.gradients.runGradientWithPrimal(arguments_, state)
         result = evaluated.primal
         values = evaluated.gradients
-        this.session.applyOptimizer(this.program, state, values, this.optimization.optimizer, this.optimization.parameters)
+        const optimizer = options?.learning_rate === undefined
+          ? this.optimization.optimizer
+          : Object.freeze({ ...this.optimization.optimizer, learning_rate: options.learning_rate })
+        this.session.applyOptimizer(this.program, state, values, optimizer, this.optimization.parameters)
         return result as EvaluatedProgramOutput<Out>
       } catch (error) {
         result?.dispose?.()

@@ -1,5 +1,5 @@
 import checkpoint from 'affon:checkpoint'
-import { optimize, program, Tensor, type ExecutionState, type Program, type FormalTensor, type Session } from 'affon:core'
+import { optimize, program, Tensor, type Executable, type ExecutionState, type Program, type FormalTensor, type Session } from 'affon:core'
 import { cross_entropy } from 'affon:nn'
 import { adam, adamw, type Optimizer } from 'affon:optim'
 import { decoderProgram, type DecoderModel } from './model.ts'
@@ -21,6 +21,7 @@ export interface DecoderLMBatchPhaseMetrics { epoch: number; batch: number; batc
 
 const objective = cross_entropy()
 const evaluationLosses = new Map<string, Program<Record<string, FormalTensor>, FormalTensor>>()
+const trainingExecutables = new Map<string, Executable<FormalTensor>>()
 
 function evaluationLoss(batch: number, length: number, vocabulary: number) {
   const key = `${batch}x${length}x${vocabulary}`
@@ -108,14 +109,19 @@ export function loadDecoderLMCheckpoint(pathPrefix: string, runtime: DecoderLMRu
   return { epoch: manifest.epoch, step: manifest.step, trainLoss: manifest.trainLoss, valLoss: manifest.valLoss, state: clone(runtime.state.parameters, runtime.session), metadata: manifest.metadata ?? null, optimizerState: optimizer, resumeEpoch: manifest.resumeEpoch, resumeBatchIndex: manifest.resumeBatchIndex, epochLossAccum: manifest.epochLossAccum }
 }
 
-function runLoss(runtime: DecoderLMRuntime, rows: readonly (readonly number[])[], optimizer?: Optimizer): number {
+function runLoss(runtime: DecoderLMRuntime, rows: readonly (readonly number[])[], optimizer?: Optimizer, learningRate?: number): number {
   const batch = rows.length, length = rows[0].length - 1
   const inputs = runtime.session.tensor(rows.map(row => row.slice(0, -1)), { dtype: 'i64' })
   const labels = runtime.session.tensor(rows.map(row => row.slice(1)), { dtype: 'i64' })
   const model = decoderProgram(runtime.model, batch, length)
   if (optimizer) {
-    const source = optimize(model, objective, optimizer)
-    const result = runtime.session.compile(source).run({ token_ids: inputs, labels }, runtime.state) as Tensor
+    const key = `${optimizer.kind}:${(optimizer as any).weight_decay ?? 0}x${batch}x${length}`
+    let executable = trainingExecutables.get(key)
+    if (!executable) {
+      executable = runtime.session.compile(optimize(model, objective, optimizer))
+      trainingExecutables.set(key, executable)
+    }
+    const result = executable.run({ token_ids: inputs, labels }, runtime.state, learningRate === undefined ? undefined : { learning_rate: learningRate }) as Tensor
     try { return result.item() } finally { result.dispose(); inputs.dispose(); labels.dispose() }
   }
   const logits = runtime.session.compile(model).run({ token_ids: inputs }, runtime.state) as Tensor
@@ -150,7 +156,7 @@ export function trainDecoderLM(runtime: DecoderLMRuntime, windows: readonly Toke
       const lr = opts.lrSchedule?.({ epoch, step }) ?? opts.lr ?? 0.001
       const selected = kind === 'adamw' ? adamw({ learning_rate: lr, weight_decay: weightDecay }) : adam({ learning_rate: lr })
       opts.onBatchPhase?.({ epoch, batch: index + 1, batches: groups.length, step, phase: 'forward' })
-      const loss = runLoss(runtime, groups[index], selected); total += loss; step++
+      const loss = runLoss(runtime, groups[index], selected, lr); total += loss; step++
       opts.onBatchPhase?.({ epoch, batch: index + 1, batches: groups.length, step, phase: 'step' })
       opts.onBatch?.({ epoch, batch: index + 1, batches: groups.length, step, batchLoss: loss, lr, optimizerStepped: true })
       if (opts.checkpointEverySteps && step % opts.checkpointEverySteps === 0 && opts.checkpointPathPrefix) {
