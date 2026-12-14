@@ -5,7 +5,7 @@ import { describe, expect, test, values } from 'std:test'
 
 describe('Normalization and loss operation contracts', () => {
   testOn('metal')('Metal keeps a large normalization between GPU producer and consumer', () => {
-    const source = program('large_normalization_resident', p => {
+    const source = program('large_normalization_one_shot', p => {
       const input = p.argument('input', Tensor.f32([129, 257]))
       const normalized = layer_norm(add(input, input), 0)
       return add(normalized, normalized)
@@ -35,7 +35,7 @@ describe('Normalization and loss operation contracts', () => {
   })
 
   testOn('metal')('Metal keeps large BF16 normalization and its consumer on GPU', () => {
-    const source = program('large_bf16_normalization_resident', p => {
+    const source = program('large_bf16_normalization_one_shot', p => {
       const input = p.argument('input', Tensor.bf16([128, 64]))
       const normalized = layer_norm(input, 0)
       return add(normalized, normalized)

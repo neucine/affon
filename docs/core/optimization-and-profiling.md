@@ -28,23 +28,23 @@ const session = new Session({
 ```
 
 Runtime measurements are published through `std:telemetry`, alongside user
-spans and metrics. Backend timing and hardware metrics are independent.
+spans and metrics. Device timing and hardware metrics are independent.
 Unsupported metrics are reported as unavailable, never as measured zeroes.
 
-`computeTiming` selects backend timing scope (default: `"none"`). The former
+`computeTiming` selects device timing scope (default: `"none"`). The former
 `backendTiming` option has been removed; use `computeTiming: "kernel"` for
 per-kernel timing.
 
 The supported scopes are:
 
-- `"none"` records no backend timing samples. Invocation and kernel-count
+- `"none"` records no device timing samples. Invocation and kernel-count
   evidence can still be requested independently through `hardwareMetrics`.
 - `"invocation"` records one deferred timing sample around all kernels launched
   by an invocation. This is the default choice for model profiling.
-- `"kernel"` records an event pair around every observed backend
+- `"kernel"` records an event pair around every observed device
   kernel launch, including successful cuBLAS operations.
 
-Kernel counts are emitted once per invocation from backend launch accounting,
+Kernel counts are emitted once per invocation from device launch accounting,
 so choosing invocation timing or hardware-only observation does not infer the
 count from retained timing samples. CUDA direct launches and successful
 cuBLAS submissions share that accounting path.
@@ -53,7 +53,7 @@ cuBLAS submissions share that accounting path.
 bridge: Program run, input binding, Compute submission, output wrapping, and
 accelerator readback. Readback is split into device mapping/synchronization,
 native conversion or repacking, and JavaScript copy where those phases exist.
-The spans carry backend, dtype, element count, byte estimate, and Compute
+The spans carry device, dtype, element count, byte estimate, and Compute
 storage ID. Use them to account for host time that occurs outside the Compute
 execution span.
 
@@ -67,7 +67,8 @@ device copy. The retained split profile and reproduction script are in the
 full readback batch (`affon-evidence/parity-cuda-readback-full2-2026-11-10/README.md`).
 
 On CUDA, `telemetry: { profilerMarkers: true }` adds NVTX ranges around each
-backend invocation. Each range names its run, executable, physical step, and
+prepared-backend invocation. Each range names its run, executable, execution
+step, and
 invocation IDs for correlation with an Nsight Systems trace. The same option
 marks `item()`, `to_array()`, and `to_bytes()` readback with tensor and storage
 IDs. Invocation, execution, and readback ranges use independent start/end
@@ -149,7 +150,7 @@ every argument, parameter, and state tensor. Inputs must have dense strides and
 zero byte offset; incompatible views fail with `GuardMismatch` instead of
 silently copying or selecting a different implementation. The default remains
 layout-generic. This is useful for frozen inference weights packed into the
-backend's preferred matrix order once at model installation/loading time:
+device's preferred matrix order once at model installation/loading time:
 
 ```ts
 const inference = session.compile(model, { denseInputs: true })
@@ -236,7 +237,8 @@ For an `optimize()` Program, `runtimeEvidence()` returns
 - `optimizer` is the actual native update executable.
 
 The gradient component's device time is shared by forward and backward nodes
-when one backend invocation covers both. The composite states this attribution
+when one prepared-backend invocation covers both. The composite states this
+attribution
 instead of copying shared time into independent totals. It also marks the
 source forward executable as unexecuted because the gradient executable produced
 the primal result. The schema and count contract are checked by the training
@@ -254,10 +256,10 @@ collector reports `missed: true`; increasing capacity does not guarantee
 complete evidence unless that flag is false.
 
 Compute execution spans are children of the active user trace. They contain
-events for executable steps, backend invocations, CUDA kernels or Metal command
+events for execution steps, prepared-backend invocations, CUDA kernels or Metal command
 buffers, synchronization reasons, timing scopes, hardware-metric availability,
 and metric samples. Stable `compute.*` counters and gauges cover executions,
-invocations, backend time, synchronization, and storage.
+invocations, device time, synchronization, and storage.
 
 ## Capture a representative training step
 
@@ -277,7 +279,7 @@ invokes Nsight by default, exports SQLite, correlates kernel and API activity,
 and validates the composite identities, submission counts, kernel-count
 semantics, and selected outer trace. See
 [`test/benchmark/training/README.md`](https://github.com/neucine/daydream/blob/main/projects/affon/archives/2026-12-04/parity-history/benchmark/training/README.md)
-for backend, Nsight, and buffer controls.
+for device, Nsight, and buffer controls.
 
 The validated CUDA r6 capture distinguishes the two evidence classes:
 490 custom launches, two cuBLAS calls, and an aggregate count of 492 in the
@@ -307,7 +309,7 @@ python3 test/benchmark/hf-inference/profile-inference-program.py \
 The worker runs one warmup and one selected tiny GPT-2 Program with deterministic
 f32 weights. It exercises embedding, transformer blocks, layer normalization,
 GELU, masked attention, softmax, matmul, logit readback, and token selection.
-The runner verifies aggregate schema 3, kernel-count semantics, invocation and
+The runner verifies aggregate schema 4, kernel-count semantics, invocation and
 step identity, custom/library counts, phase coverage, external Nsight activity
 when available, and dropped telemetry.
 
@@ -322,7 +324,7 @@ telemetry and runtime evidence rather than an external device trace.
 Always compare like with like:
 
 - identical Program revision, inputs, shapes, dtypes, and state;
-- identical backend, target fingerprint, numerical policy, and build;
+- identical device, target fingerprint, numerical policy, and build;
 - explicit warmup and sample counts;
 - exact output equality or a declared operation/dtype tolerance;
 - median and tail latency, not one sample;
@@ -357,7 +359,7 @@ Every feedback change requires:
 - legality, provenance, phase-ordering, and stable tie-break tests;
 - CPU and every affected accelerator target;
 - exact shape/dtype/target benchmark evidence;
-- median, p95, backend-time, invocation, kernel, synchronization, transfer, and
+- median, p95, device-time, invocation, kernel, synchronization, transfer, and
   memory regression gates;
 - an explanation assertion proving the intended selection;
 - a pipeline or rule-version increment when identical policy inputs can select
@@ -379,13 +381,13 @@ Preserve the compiler phase order:
 5. layout and materialization planning;
 6. final implementation selection;
 7. dependency scheduling and resource/lifetime planning;
-8. backend preparation;
+8. device preparation;
 9. immutable executable freeze;
 10. runtime execution and optional observation.
 
 Discovery must not read provisional implementation state, prepare handles, time
 kernels, or mutate the Program. Runtime observation must not re-plan, select a
-kernel, or modify policy. Program, Executable, Session, and backend ownership
+kernel, or modify policy. Program, Executable, Session, and device ownership
 remain separate and join only through stable identities and provenance.
 
 When two genuinely equivalent implementations exist, bounded autotuning may be

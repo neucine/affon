@@ -43,8 +43,9 @@ Complete runnable workflows live under `apps/`.
 ## Core Numerics
 
 - [Compute Programs](./core/compute.md) - Programs, formal and evaluated tensors, Sessions, differentiation, optimization, and inspection
+- [Compute Vocabulary](./core/vocabulary.md) - shared names for Programs, Executables, devices, storage, and runtime evidence
 - [Tensor Operations](./core/ops.md) - the `affon:ops` vocabulary, shape diagrams, formulas, and operation map
-- [Backend Support](./core/backend-support.md) - portable contracts and accelerator boundaries
+- [Device Support](./core/device-support.md) - portable contracts and accelerator boundaries
 - [Parity Evidence](./core/parity-evidence.md) - full-catalog Metal and CUDA coverage and performance versus PyTorch
 - [Error Handling](./core/errors.md)
 

@@ -59,7 +59,7 @@ export class GraphProgramRuntime {
   dispose() { this.state.dispose(); this.session.dispose() }
 }
 
-/** Reusable ViT Program execution with parameters and compiled plan kept resident. */
+/** Reusable ViT Program execution with parameters and prepared execution kept alive. */
 export class VitProgramRuntime {
   readonly session: Session
   readonly state: ExecutionState

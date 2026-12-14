@@ -38,15 +38,15 @@ target;
 replaced if it cannot start, and a failed accelerator run does not retry on CPU.
 An Executable stays on its Session's target; a different target requires a new
 Session and compilation. A Session keeps
-its native context and backend resident for its lifetime. Execution borrows
+its native context and prepared execution state alive for its lifetime. Execution borrows
 input storage, uploads it to the selected device, runs the cached Executable,
 and reads outputs back into owned tensors. Unsupported devices and unavailable
 Metal or CUDA runtimes fail explicitly. There is no alternate runtime routing or
 Zig fallback.
 
-Runtime evidence (schema 11) names the device as `cpu`, `metal`, or `cuda`.
-Compilation explanations (schema 3) retain `compute_core` as the execution and
-plan backend, while selected physical-node evidence names the device-specific
+Runtime evidence (schema 12) names the device in its `device` field.
+Compilation explanations (schema 4) retain `compute_core` as the execution and
+planning provider, while selected physical-node evidence names the device-specific
 implementation such as `metal_matmul` or `cuda_matmul`. Selected semantic steps,
 physical nodes, residual decisions, selection comparisons, and search evidence
 use implementation-independent field names.

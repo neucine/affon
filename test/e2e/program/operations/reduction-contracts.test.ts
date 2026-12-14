@@ -17,7 +17,7 @@ const cases = [
 
 describe('Reduction axes, values, and repeatability', () => {
   testOn('metal')('Metal keeps a parallel axis reduction between GPU producer and consumer', () => {
-    const source = program('gpu_axis_sum_resident', p => {
+    const source = program('gpu_axis_sum_one_shot', p => {
       const input = p.argument('input', Tensor.f32([129, 257]))
       const reduced = sum(add(input, input), 1)
       return add(reduced, reduced)
@@ -32,7 +32,7 @@ describe('Reduction axes, values, and repeatability', () => {
   })
 
   testOn('metal')('Metal keeps parallel axis variance between GPU producer and consumer', () => {
-    const source = program('gpu_axis_variance_resident', p => {
+    const source = program('gpu_axis_variance_one_shot', p => {
       const input = p.argument('input', Tensor.f32([129, 257]))
       const zeros = p.argument('zeros', Tensor.f32([129, 257]))
       const reduced = variance(add(input, zeros), 1)

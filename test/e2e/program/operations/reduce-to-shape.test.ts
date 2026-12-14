@@ -36,7 +36,7 @@ for (const device of testDevices(['cpu', 'metal', 'cuda'] as const)) describe(`r
 })
 
 testOn('metal')('metal keeps a scalar reduction between GPU producer and consumer', () => {
-  const source = program('gpu_resident_scalar_reduction', p => {
+  const source = program('gpu_one_shot_scalar_reduction', p => {
     const input = p.argument('input', Tensor.f32([33, 5]))
     const reduced = reduce_to_shape(add(input, input), [1, 1])
     return add(reduced, reduced)

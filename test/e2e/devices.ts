@@ -23,7 +23,7 @@ export function hasDevice(device: TestDevice): boolean {
       session.dispose()
       available.set(device, true)
     } catch (error) {
-      if (!String(error).includes('backend unavailable')) throw error
+      if (!String(error).includes('device unavailable')) throw error
       available.set(device, false)
     }
   }

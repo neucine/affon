@@ -11,7 +11,7 @@ describe("Session target selection", () => {
     expect(cpu.targetPolicy).toBe("cpu")
     expect(cpu.selectionReason).toBe("explicit request")
     cpu.dispose()
-    expect(() => new Session({ device: "cuda:4294967295" })).toThrow("backend unavailable")
+    expect(() => new Session({ device: "cuda:4294967295" })).toThrow("device unavailable")
   })
 
   test("selects once before compilation and records its reason", () => {
@@ -62,7 +62,7 @@ describe("public CPU Session execution", () => {
     expect(result[1].to_array()).toEqual([[1, 2], [2, 3]])
     const evidence = session.runtimeEvidence(executable) as any
     {
-      expect(evidence.execution_path).toBe("prepared")
+      expect(evidence.execution_path).toBe("prepared_execution")
       expect(evidence.entries.map((entry: any) => entry.operation))
         .toEqual(["top_k_values", "top_k_values"])
       expect(evidence.entries.map((entry: any) => entry.origins))
@@ -345,7 +345,7 @@ describe("public CPU Session execution", () => {
     const result = executable.run({ value }) as any
     const evidence = session.runtimeEvidence(executable) as any
     {
-      expect(evidence.backend).toBe("cpu")
+      expect(evidence.device).toBe("cpu")
       expect(evidence.entries[0].operation).toBe("sin")
       expect(evidence.entries[0].invocation_count).toBe(1)
     }
@@ -364,12 +364,12 @@ describe("public CPU Session execution", () => {
       const executable = session.compile(source)
       const value = session.tensor([0, 1])
       const runsBefore = telemetry.metrics().find(metric => metric.scope === "compute.execution" && metric.name === "runs_total")?.value ?? 0
-      const timeBefore = telemetry.metrics().find(metric => metric.scope === "compute.backend" && metric.name === "elapsed_nanoseconds_total")?.value ?? 0
+      const timeBefore = telemetry.metrics().find(metric => metric.scope === "compute.device" && metric.name === "elapsed_nanoseconds_total")?.value ?? 0
       const result = executable.run({ value }) as any
       expect(result.to_array()[0]).toBe(0)
       {
         expect(telemetry.metrics().find(metric => metric.scope === "compute.execution" && metric.name === "runs_total")?.value).toBe(runsBefore + 1)
-        expect((telemetry.metrics().find(metric => metric.scope === "compute.backend" && metric.name === "elapsed_nanoseconds_total")?.value ?? 0) > timeBefore).toBe(true)
+        expect((telemetry.metrics().find(metric => metric.scope === "compute.device" && metric.name === "elapsed_nanoseconds_total")?.value ?? 0) > timeBefore).toBe(true)
         const evidence = session.runtimeEvidence(executable) as any
         expect(evidence.timing_scope).toBe(computeTiming)
         expect(evidence.entries[0].timing_scope).toBe(computeTiming)
@@ -400,7 +400,7 @@ describe("public CPU Session execution", () => {
     for (let index = 0; index < 2; index++) (executable.run({ left, right }) as any).dispose()
     const evidence = session.runtimeEvidence(executable) as any
     {
-      expect(evidence.backend).toBe("cpu")
+      expect(evidence.device).toBe("cpu")
       expect(evidence.observed_run_count).toBe(2)
       expect(evidence.dropped_event_count).toBe(0)
       expect(evidence.entries[0].operation).toBe("add")
@@ -409,7 +409,7 @@ describe("public CPU Session execution", () => {
       expect(evidence.entries[0].invocation_timing_sample_count).toBe(2)
       expect(evidence.entries[0].kernel_count).toBe(2)
       expect(evidence.kernel_count_evidence).toBe("exact")
-      expect(evidence.execution_path).toBe("prepared")
+      expect(evidence.execution_path).toBe("prepared_execution")
       expect(evidence.prepared_cache_misses).toBe(1)
       expect(evidence.prepared_cache_hits >= 1).toBe(true)
       expect(evidence.entries[0].physical_action).toBe("instruction")
@@ -441,8 +441,8 @@ describe("public CPU Session execution", () => {
     const selectedNodes = (executable.explain() as any).selected_physical_nodes
     {
       const explanation = executable.explain() as any
-      expect(explanation.execution_backend).toBe("compute_core")
-      expect(explanation.executable_plan_backend).toBe("compute_core")
+      expect(explanation.execution_provider).toBe("compute_core")
+      expect(explanation.executable_plan_provider).toBe("compute_core")
       expect(explanation.selected_semantic_steps.some((step: any) => step.implementation_code === 1)).toBe(true)
       expect(explanation.residual_decisions).toEqual([])
       expect(selectedNodes.map((node: any) => node.implementation)).toEqual([
@@ -460,7 +460,7 @@ describe("public CPU Session execution", () => {
     }
     const evidence = session.runtimeEvidence(executable) as any
     {
-      expect(evidence.execution_path).toBe("prepared")
+      expect(evidence.execution_path).toBe("prepared_execution")
       expect(evidence.prepared_cache_misses).toBe(1)
       expect(evidence.prepared_cache_hits >= 1).toBe(true)
       expect(evidence.prepared_cache_bytes).toBe(32)
@@ -499,7 +499,7 @@ describe("public CPU Session execution", () => {
     expect(changed.to_array()).toEqual([[[20, 38, 56, 74], [47, 92, 137, 182]]])
     {
       const evidence = session.runtimeEvidence(executable) as any
-      expect(evidence.execution_path).toBe("prepared")
+      expect(evidence.execution_path).toBe("prepared_execution")
       expect(evidence.prepared_cache_misses).toBe(1)
       expect(evidence.prepared_cache_hits >= 2).toBe(true)
       expect(evidence.prepared_cache_bytes).toBe(32)
@@ -523,7 +523,7 @@ describe("public CPU Session execution", () => {
     expect(result.to_array()).toEqual([[[14, 32, 50, 68], [32, 77, 122, 167]]])
     {
       const evidence = session.runtimeEvidence(executable) as any
-      expect(evidence.execution_path).toBe("prepared")
+      expect(evidence.execution_path).toBe("prepared_execution")
       expect(evidence.entries[0].materialized_view_count).toBe(0)
       expect(evidence.entries[0].kernel_count).toBe(0)
     }
@@ -574,7 +574,7 @@ describe("public CPU Session execution", () => {
       expect(result.to_array()).toEqual(item.expected)
       {
         const evidence = session.runtimeEvidence(executable) as any
-        expect(evidence.execution_path).toBe("prepared")
+        expect(evidence.execution_path).toBe("prepared_execution")
         expect(evidence.entries[0].materialized_view_count).toBe(0)
       }
       result.dispose(); left.dispose(); right.dispose(); executable.dispose(); session.dispose()
@@ -594,7 +594,7 @@ describe("public CPU Session execution", () => {
     expect(result.to_array()).toEqual([[[14, 32]], [[50, 68]]])
     {
       const evidence = session.runtimeEvidence(executable) as any
-      expect(evidence.execution_path).toBe("prepared")
+      expect(evidence.execution_path).toBe("prepared_execution")
       expect(evidence.entries[0].materialized_view_count).toBe(0)
     }
     result.dispose(); left.dispose(); right.dispose(); executable.dispose(); session.dispose()
@@ -619,7 +619,7 @@ describe("public CPU Session execution", () => {
     ])
     {
       const evidence = session.runtimeEvidence(executable) as any
-      expect(evidence.execution_path).toBe("prepared")
+      expect(evidence.execution_path).toBe("prepared_execution")
       expect(evidence.entries[0].materialized_view_count).toBe(0)
     }
     result.dispose(); left.dispose(); right.dispose(); executable.dispose(); session.dispose()
@@ -640,7 +640,7 @@ describe("public CPU Session execution", () => {
       expect(result.to_array()).toEqual([[20, 23], [44, 51]])
       {
         const evidence = session.runtimeEvidence(executable) as any
-        expect((executable.explain() as any).execution_backend).toBe("compute_core")
+        expect((executable.explain() as any).execution_provider).toBe("compute_core")
         const observedImplementations = evidence.entries.map((entry: any) => entry.physical_implementation)
         const selectedImplementations =
           (executable.explain() as any).selected_physical_nodes
@@ -679,9 +679,9 @@ describe("public CPU Session execution", () => {
         [[9, 10, 11, 12, 13], [9, 10, 11, 12, 13], [9, 10, 11, 12, 13]],
       ])
       {
-        expect((executable.explain() as any).execution_backend).toBe("compute_core")
+        expect((executable.explain() as any).execution_provider).toBe("compute_core")
         const evidence = session.runtimeEvidence(executable) as any
-        expect(evidence.execution_path).toBe("prepared")
+        expect(evidence.execution_path).toBe("prepared_execution")
         expect(evidence.entries.map((entry: any) => entry.physical_implementation))
           .toEqual(["cpu_fused_matmul_add"])
         expect((executable.explain() as any).selected_physical_nodes
@@ -707,7 +707,7 @@ describe("public CPU Session execution", () => {
       const a = session.tensor([1, 2]), b = session.tensor([3, 4]), c = session.tensor([5, 6])
       const result = executable.run(caseIndex === 0 ? { a, b, c } : { a, b }) as any
       {
-        expect((executable.explain() as any).execution_backend).toBe("compute_core")
+        expect((executable.explain() as any).execution_provider).toBe("compute_core")
         const implementations = (session.runtimeEvidence(executable) as any).entries
           .map((entry: any) => entry.physical_implementation)
         if (caseIndex === 0 && optimizationGoal === "latency") {
@@ -752,7 +752,7 @@ describe("public CPU Session execution", () => {
     expect(result.to_array()).toEqual([-2, 3])
     {
       const evidence = session.runtimeEvidence(executable) as any
-      expect(evidence.schema_version).toBe(11)
+      expect(evidence.schema_version).toBe(12)
       expect(evidence.search.max_peak_active_bytes).toBe(1024)
       expect(evidence.search.max_invocation_scratch_bytes).toBe(0)
     }
@@ -781,14 +781,14 @@ describe("public CPU Session execution", () => {
       expect(output.to_array()).toEqual(dtype === "i64" ? [5, 0] : [79, 37])
       {
         const explanation = executable.explain() as any
-        expect(explanation.execution_backend).toBe("compute_core")
+        expect(explanation.execution_provider).toBe("compute_core")
         expect(explanation.selected_physical_nodes.map(
           (node: any) => node.implementation
         )).toEqual(["cpu_fused_optimizer_update"])
         expect(explanation.selected_physical_nodes[0].program_origins)
           .toEqual([0, 1])
         expect((session.runtimeEvidence(executable) as any).execution_path)
-          .toBe("prepared")
+          .toBe("prepared_execution")
       }
       output.dispose(); parameter.dispose(); gradient.dispose(); rate.dispose()
       executable.dispose(); session.dispose()
@@ -958,7 +958,7 @@ describe("public CPU Session execution", () => {
     expect(result.to_array()).toEqual([9, 12])
     {
       const evidence = session.runtimeEvidence(executable) as any
-      expect(evidence.schema_version).toBe(11)
+      expect(evidence.schema_version).toBe(12)
       expect(evidence.search.structural_states).toBe(1)
       expect(evidence.search.evaluated_states).toBe(1)
       expect(evidence.search.truncated).toBe(true)
@@ -1018,7 +1018,7 @@ describe("public CPU Session execution", () => {
     }
     const evidence = session.runtimeEvidence(executable) as any
     {
-      expect(evidence.execution_path).toBe("prepared")
+      expect(evidence.execution_path).toBe("prepared_execution")
       expect(evidence.prepared_cache_misses).toBe(1)
       expect(evidence.prepared_cache_hits).toBe(2)
       expect(evidence.observed_run_count).toBe(3)
@@ -1057,11 +1057,11 @@ describe("public CPU Session execution", () => {
     const evidence = session.runtimeEvidence(executable) as any
     {
       const entry = evidence.entries.find((item: any) => item.operation === "transpose")
-      expect(entry.graph_kind).toBe("resident_view")
+      expect(entry.graph_kind).toBe("tensor_layout")
       expect(entry.invocation_count).toBe(1)
       expect(entry.materialized_view_count).toBe(0)
       expect(entry.kernel_count).toBe(0)
-      expect(evidence.execution_path).toBe("resident_view")
+      expect(evidence.execution_path).toBe("tensor_layout")
     }
     result.dispose()
     value.dispose()
@@ -1091,8 +1091,8 @@ describe("public CPU Session execution", () => {
     session.dispose()
   })
 
-  test("returns public layout views from Compute Core without losing stride guards", () => {
-    const source = program("public_layout_views", p => {
+  test("returns public tensor layouts from Compute Core without losing stride guards", () => {
+    const source = program("public_tensor_layouts", p => {
       const matrix = p.argument("matrix", Tensor.f32([2, 3]))
       const batch = p.argument("batch", Tensor.f32([2, 3, 1]))
       const padded = p.argument("padded", Tensor.f32([1, 2, 1]))

@@ -27,7 +27,7 @@ for (const device of testDevices(['cpu', 'cuda'] as const)) test(`BF16 matmul ha
 })
 
 for (const device of testDevices(['cpu', 'metal', 'cuda'] as const)) test(`${device} tiled BF16 matmul consumes a transposed view inside a Program`, () => {
-  const source = program('bf16_transposed_tiled_resident', p => {
+  const source = program('bf16_transposed_tiled_one_shot', p => {
     const left = p.argument('left', Tensor.bf16([32, 64]))
     const right = transpose(p.argument('right', Tensor.bf16([32, 64])), [1, 0])
     const product = matmul(left, right)

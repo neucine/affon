@@ -47,14 +47,14 @@ struct TensorSlot {
     dense: bool;
 }
 
-struct TensorValue {
+struct TensorHolder {
     value: Tensor;
 }
 
 struct TensorBox {
     spec: compute.TensorSpec;
     data_address: usize;
-    handle: ?compute.TensorHandle;
+    handle: ?compute.TensorId;
 }
 
 struct SessionBox {
@@ -317,7 +317,7 @@ fn session_pointer(handle: usize): *SessionBox {
     }
 }
 
-fn resident_session(handle: usize): &compute.Session {
+fn session_at(handle: usize): &compute.Session {
     unchecked {
         const pointer = session_pointer(handle);
         return &(*pointer).value;
@@ -325,44 +325,44 @@ fn resident_session(handle: usize): &compute.Session {
 }
 
 fn current_session_tensor(handle: usize,
-    resident: &const compute.TensorHandle
+    tensor_id: &const compute.TensorId
 ): Tensor ! compute.ComputeError {
-    const session_value = resident_session(handle);
-    return session_value.tensor(resident)!;
+    const session_value = session_at(handle);
+    return session_value.tensor(tensor_id)!;
 }
 
-fn resident_tensor(handle: usize, value: Tensor): compute.TensorHandle ! compute.ComputeError {
-    const session_value = resident_session(handle);
+fn create_session_tensor_id(handle: usize, value: Tensor): compute.TensorId ! compute.ComputeError {
+    const session_value = session_at(handle);
     return session_value.create_tensor(value)!;
 }
 
-fn resident_view(handle: usize, resident: &const compute.TensorHandle): Tensor ! compute.ComputeError {
-    const session_value = resident_session(handle);
-    return session_value.tensor(resident)!;
+fn tensor_from_session_id(handle: usize, tensor_id: &const compute.TensorId): Tensor ! compute.ComputeError {
+    const session_value = session_at(handle);
+    return session_value.tensor(tensor_id)!;
 }
 
-fn resident_input(session: usize, handle: usize): compute.TensorHandle ! compute.ComputeError {
-    var existing: ?compute.TensorHandle = none;
+fn session_input_tensor_id(session: usize, handle: usize): compute.TensorId ! compute.ComputeError {
+    var existing: ?compute.TensorId = none;
     unchecked {
         const box = tensor_box(handle);
-        if (*box).handle is resident {
-            existing = resident;
+        if (*box).handle is tensor_id {
+            existing = tensor_id;
         }
     }
-    if existing is resident {
-        return resident;
+    if existing is tensor_id {
+        return tensor_id;
     }
     const value = tensor_for_handle(handle)!;
-    const session_value = resident_session(session);
+    const session_value = session_at(session);
     return session_value.create_tensor(value)!;
 }
 
-fn resident_handle_of(handle: usize): ?compute.TensorHandle {
-    var existing: ?compute.TensorHandle = none;
+fn session_tensor_id_of(handle: usize): ?compute.TensorId {
+    var existing: ?compute.TensorId = none;
     unchecked {
         const box = tensor_box(handle);
-        if (*box).handle is resident {
-            existing = resident;
+        if (*box).handle is tensor_id {
+            existing = tensor_id;
         }
     }
     return existing;
@@ -370,49 +370,49 @@ fn resident_handle_of(handle: usize): ?compute.TensorHandle {
 
 fn session_executable_run(session: usize,
     executable: &const compute.Executable,
-    handles: []const compute.TensorHandle
-): List<compute.TensorHandle> !compute.ComputeError {
-    const session_value = resident_session(session);
+    handles: []const compute.TensorId
+): List<compute.TensorId> !compute.ComputeError {
+    const session_value = session_at(session);
     return session_value.run(executable, handles)!;
 }
 
 fn session_output_spec(session: usize,
-    resident: &const compute.TensorHandle
+    tensor_id: &const compute.TensorId
 ): compute.TensorSpec ! compute.ComputeError {
-    const session_value = resident_session(session);
-    return session_value.tensor_spec(resident)!;
+    const session_value = session_at(session);
+    return session_value.tensor_spec(tensor_id)!;
 }
 
-fn close_resident_session(value: &compute.Session): void {
+fn close_session_value(value: &compute.Session): void {
     value.close();
 }
 
-fn release_resident(session: usize, resident: &const compute.TensorHandle): void {
-    const session_value = resident_session(session);
-    session_value.release(resident) catch (error_code) {
+fn release_session_tensor_id(session: usize, tensor_id: &const compute.TensorId): void {
+    const session_value = session_at(session);
+    session_value.release(tensor_id) catch (error_code) {
         const ignored = error_code;
     };
 }
 
-fn detach_resident_tensor(session: usize, handle: usize): void {
+fn detach_session_tensor(session: usize, handle: usize): void {
     const box = tensor_box(handle);
-    var existing: ?compute.TensorHandle = none;
+    var existing: ?compute.TensorId = none;
     unchecked {
-        if (*box).handle is resident {
-            existing = resident;
+        if (*box).handle is tensor_id {
+            existing = tensor_id;
         }
     }
-    if existing is resident {
-        const materialized = current_session_tensor(session, &resident)
+    if existing is tensor_id {
+        const materialized = current_session_tensor(session, &tensor_id)
         catch (error_code) {
             const ignored = error_code;
             return;
         };
         const spec = compute.clone_tensor_spec(tensor_spec_value(handle));
-        const materialized_holder = new TensorValue {
+        const materialized_holder = new TensorHolder {
             value: materialized
         };
-        const holder = materialized_holder.leak() as~ *TensorValue;
+        const holder = materialized_holder.leak() as~ *TensorHolder;
         const replacement = new TensorBox {
             spec: spec,
             data_address: holder as~ usize,
@@ -428,17 +428,17 @@ fn detach_resident_tensor(session: usize, handle: usize): void {
     }
 }
 
-fn detach_all_resident_tensors(session: usize): void {
+fn detach_all_session_tensors(session: usize): void {
     var index: usize = 0;
     while index < next_tensor {
         if tensor_alive[index] and tensor_sessions[index] == session {
-            detach_resident_tensor(session, index);
+            detach_session_tensor(session, index);
         }
         index = index + 1;
     }
 }
 
-fn session_evidence_backend(handle: usize): string {
+fn session_evidence_device(handle: usize): string {
     if handle < maximum_sessions and sessions[handle].cuda {
         return "cuda";
     }
@@ -493,7 +493,7 @@ fn executable_value(handle: usize): &const graph.CompiledGraph {
     }
 }
 
-fn dispose_tensor_slot(raw_slot: *TensorSlot, tensor_handle: usize): void {
+fn dispose_tensor_slot(raw_slot: *TensorSlot, tensor_id: usize): void {
     unchecked {
         var slot: ^TensorSlot = owned_from_raw(raw_slot);
         const value = slot.value;
@@ -501,15 +501,15 @@ fn dispose_tensor_slot(raw_slot: *TensorSlot, tensor_handle: usize): void {
         var box: ^TensorBox = owned_from_raw(value);
         const data_address = box.data_address;
         if data_address != 0 {
-            const holder = data_address as~ *TensorValue;
-            var owned_holder: ^TensorValue = owned_from_raw(holder);
+            const holder = data_address as~ *TensorHolder;
+            var owned_holder: ^TensorHolder = owned_from_raw(holder);
             drop owned_holder;
         }
-        if box.handle is resident {
-            const owner = tensor_sessions[tensor_handle];
+        if box.handle is session_tensor {
+            const owner = tensor_sessions[tensor_id];
             if owner < maximum_sessions and sessions[owner].alive and
             sessions[owner].session_address != 0 {
-                release_resident(owner, &resident);
+                release_session_tensor_id(owner, &session_tensor);
             }
         }
         drop box;
@@ -797,7 +797,7 @@ fn shape_prototype(ctx: *c_void, dtype: DType, dimensions: []const usize,
 }
 
 fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
-    data_address: usize, resident: ?compute.TensorHandle,
+    data_address: usize, session_tensor: ?compute.TensorId,
     session: usize, session_generation: u32, dense: bool
 ): js.JsValue {
     const handle = tensor_slot_take();
@@ -808,7 +808,7 @@ fn create_tensor_object_box(ctx: *c_void, tensor_spec: compute.TensorSpec,
     const box = new TensorBox {
         spec: tensor_spec,
         data_address: data_address,
-        handle: resident
+        handle: session_tensor
     };
     const slot = new TensorSlot {
         value: box.leak(),
@@ -873,7 +873,7 @@ fn create_tensor_object(ctx: *c_void, value: Tensor,
     session: usize, session_generation: u32, dense: bool
 ): js.JsValue {
     const tensor_spec = compute.tensor_spec(value);
-    const holder = new TensorValue {
+    const holder = new TensorHolder {
         value: value
     };
     const data_address = holder.leak() as~ usize;
@@ -889,14 +889,14 @@ fn create_tensor_object(ctx: *c_void, value: Tensor,
 }
 
 fn create_session_tensor_object(ctx: *c_void,
-    tensor_spec: compute.TensorSpec, resident: compute.TensorHandle,
+    tensor_spec: compute.TensorSpec, session_tensor: compute.TensorId,
     session: usize, session_generation: u32, dense: bool
 ): js.JsValue {
     return create_tensor_object_box(
         ctx,
         tensor_spec,
         0,
-        resident,
+        session_tensor,
         session,
         session_generation,
         dense
@@ -925,16 +925,16 @@ pub fn tensor_for_handle(handle: usize): Tensor ! compute.ComputeError {
     unchecked {
         const data_address = (*box).data_address;
         if data_address != 0 {
-            const holder = data_address as~ *TensorValue;
+            const holder = data_address as~ *TensorHolder;
             return compute.clone_tensor(&(*holder).value);
         }
-        if (*box).handle is resident {
+        if (*box).handle is session_tensor {
             const owner = tensor_sessions[handle];
-            const session_value = resident_session(owner);
-            return session_value.tensor(&resident)!;
+            const session_value = session_at(owner);
+            return session_value.tensor(&session_tensor)!;
         }
     }
-    throw ComputeError.invalid_tensor_handle;
+    throw ComputeError.invalid_tensor_id;
 }
 
 pub fn tensor_spec_for_handle(handle: usize): compute.TensorSpec {
@@ -982,8 +982,8 @@ fn tensor_to_array(ctx: *c_void, this_value: js.JsValue,
     const ignored_arguments = arguments_pointer;
     if live_tensor(ctx, this_value) is handle {
         const tensor_spec = tensor_spec_value(handle);
-        if resident_handle_of(handle) is resident {
-            if resident_view_array(ctx, handle, &resident) is array {
+        if session_tensor_id_of(handle) is session_tensor {
+            if tensor_layout_array(ctx, handle, &session_tensor) is array {
                 return array;
             }
         }
@@ -1123,21 +1123,21 @@ fn build_tensor_array_bytes(ctx: *c_void, data: *const c_uchar, dtype: DType,
     return result;
 }
 
-fn resident_view_array(ctx: *c_void, handle: usize,
-    resident: &const compute.TensorHandle
+fn tensor_layout_array(ctx: *c_void, handle: usize,
+    session_tensor: &const compute.TensorId
 ): ?js.JsValue {
     const session = tensor_sessions[handle];
     if session >= maximum_sessions or not sessions[session].alive {
         return none;
     }
-    const session_value = resident_session(session);
-    const view = session_value.physical_view(resident) catch (error_code) {
+    const session_value = session_at(session);
+    const view = session_value.tensor_layout(session_tensor) catch (error_code) {
         const ignored = error_code;
         return none;
     };
     const pointer = readback_scratch(view.backing_bytes);
     session_value.read_backing_bytes(
-        resident,
+        session_tensor,
         pointer as~ *c_void,
         view.backing_bytes
     ) catch (error_code) {
@@ -1228,11 +1228,11 @@ fn tensor_to_bytes(ctx: *c_void, this_value: js.JsValue,
         unchecked {
             const data_address = (*box).data_address;
             if data_address != 0 {
-                const holder = data_address as~ *TensorValue;
+                const holder = data_address as~ *TensorHolder;
                 return tensor_buffer(ctx, (*holder).value);
             }
         }
-        if resident_backing_buffer(ctx, handle) is buffer {
+        if session_tensor_backing_buffer(ctx, handle) is buffer {
             return buffer;
         }
         var tensor = tensor_for_handle(handle) catch (error_code) {
@@ -1244,11 +1244,11 @@ fn tensor_to_bytes(ctx: *c_void, this_value: js.JsValue,
     return js.type_error(ctx, "Tensor has been disposed");
 }
 
-fn resident_backing_buffer(ctx: *c_void, handle: usize): ?js.JsValue {
+fn session_tensor_backing_buffer(ctx: *c_void, handle: usize): ?js.JsValue {
     if not tensor_dense(handle) {
         return none;
     }
-    if resident_handle_of(handle) is resident {
+    if session_tensor_id_of(handle) is session_tensor {
         const session = tensor_sessions[handle];
         if session >= maximum_sessions or not sessions[session].alive {
             return none;
@@ -1260,10 +1260,10 @@ fn resident_backing_buffer(ctx: *c_void, handle: usize): ?js.JsValue {
         };
         const bytes = count * graph.dtype_width(tensor_spec.dtype);
         const pointer = readback_scratch(bytes);
-        const session_value = resident_session(session);
+        const session_value = session_at(session);
         var ok = true;
         session_value.read_backing_bytes(
-            &resident,
+            &session_tensor,
             pointer as~ *c_void,
             bytes
         ) catch (error_code) {
@@ -2247,7 +2247,7 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         } else if selected_device != "cpu" {
             return js.type_error_string(
                 ctx,
-                $"backend unavailable: {text}"
+                $"device unavailable: {text}"
             );
         }
     } else {
@@ -2360,14 +2360,14 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
             const ignored = error_code;
             return js.type_error_string(
                 ctx,
-                $"backend unavailable: {selected_device}"
+                $"device unavailable: {selected_device}"
             );
         };
     }
     const session_config: compute.SessionConfig = {
-        max_resident_bytes: none
+        max_reserved_bytes: none
     };
-    const resident_value = compute.session_with_provider(
+    const session_state = compute.session_with_provider(
         &selected_provider,
         session_config
     ) catch (error_code) {
@@ -2377,11 +2377,11 @@ fn create_session(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         }
         return js.type_error_string(
             ctx,
-            $"backend unavailable: {selected_device}"
+            $"device unavailable: {selected_device}"
         );
     };
     const session_box = new SessionBox {
-        value: resident_value
+        value: session_state
     };
     sessions[handle] = SessionSlot {
         generation: generation(),
@@ -2424,7 +2424,7 @@ fn session_dispose(ctx: *c_void, this_value: js.JsValue,
     if object_handle(ctx, this_value) is handle {
         if handle < maximum_sessions {
             const current = sessions[handle];
-            detach_all_resident_tensors(handle);
+            detach_all_session_tensors(handle);
             sessions[handle] = SessionSlot {
                 generation: current.generation,
                 alive: false,
@@ -2472,7 +2472,7 @@ fn session_dispose(ctx: *c_void, this_value: js.JsValue,
                 unchecked {
                     const session_box =
                     current.session_address as~ *SessionBox;
-                    close_resident_session(&(*session_box).value);
+                    close_session_value(&(*session_box).value);
                     var dropped: ^SessionBox =
                     owned_from_raw(session_box);
                     drop dropped;
@@ -2528,14 +2528,14 @@ fn session_tensor(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         return js.type_error(ctx, "tensor creation failed");
     };
     const object_spec = compute.tensor_spec(value);
-    const resident = resident_tensor(session, value) catch (error_code) {
+    const session_tensor = create_session_tensor_id(session, value) catch (error_code) {
         const ignored = error_code;
         return js.type_error(ctx, "tensor creation failed");
     };
     return create_session_tensor_object(
         ctx,
         object_spec,
-        resident,
+        session_tensor,
         session,
         session_generation(session),
         true
@@ -2627,14 +2627,14 @@ fn session_tensor_bytes(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         return js.type_error(ctx, "tensor creation failed");
     };
     const object_spec = compute.tensor_spec(value);
-    const resident = resident_tensor(session, value) catch (error_code) {
+    const session_tensor = create_session_tensor_id(session, value) catch (error_code) {
         const ignored = error_code;
         return js.type_error(ctx, "tensor creation failed");
     };
     return create_session_tensor_object(
         ctx,
         object_spec,
-        resident,
+        session_tensor,
         session,
         session_generation(session),
         true
@@ -2656,19 +2656,19 @@ fn session_tensor_copy(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         return js.type_error(ctx, "source must be a Tensor");
     }
     const source_box = tensor_box(source as usize);
-    var existing: ?compute.TensorHandle = none;
+    var existing: ?compute.TensorId = none;
     unchecked {
-        if (*source_box).handle is resident {
-            existing = resident;
+        if (*source_box).handle is session_tensor {
+            existing = session_tensor;
         }
     }
-    if existing is resident {
-        var copied: ?compute.TensorHandle = none;
+    if existing is session_tensor {
+        var copied: ?compute.TensorId = none;
         var copied_dense = true;
         if tensor_sessions[source as usize] == session {
             copied_dense = tensor_dense(source as usize);
-            const session_value = resident_session(session);
-            copied = session_value.retain(&resident) catch (error_code) {
+            const session_value = session_at(session);
+            copied = session_value.retain(&session_tensor) catch (error_code) {
                 const ignored = error_code;
                 return js.type_error(ctx, "tensor copy failed");
             };
@@ -2677,7 +2677,7 @@ fn session_tensor_copy(ctx: *c_void, _: js.JsValue, argument_count: c_int,
                 const ignored = error_code;
                 return js.type_error(ctx, "tensor copy failed");
             };
-            copied = resident_tensor(session, value) catch (error_code) {
+            copied = create_session_tensor_id(session, value) catch (error_code) {
                 const ignored = error_code;
                 return js.type_error(ctx, "tensor copy failed");
             };
@@ -2698,7 +2698,7 @@ fn session_tensor_copy(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         const ignored = error_code;
         return js.type_error(ctx, "tensor copy failed");
     };
-    const copied_detached = resident_tensor(session, detached_value) catch (error_code) {
+    const copied_detached = create_session_tensor_id(session, detached_value) catch (error_code) {
         const ignored = error_code;
         return js.type_error(ctx, "tensor copy failed");
     };
@@ -2761,14 +2761,14 @@ fn session_full(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         return js.type_error(ctx, "tensor value creation failed");
     };
     const object_spec = compute.tensor_spec(value);
-    const resident = resident_tensor(session, value) catch (error_code) {
+    const session_tensor = create_session_tensor_id(session, value) catch (error_code) {
         const ignored = error_code;
-        return js.type_error(ctx, "resident tensor creation failed");
+        return js.type_error(ctx, "session tensor creation failed");
     };
     return create_session_tensor_object(
         ctx,
         object_spec,
-        resident,
+        session_tensor,
         session,
         session_generation(session),
         true
@@ -2941,11 +2941,11 @@ fn explain_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         return js.type_error(ctx, "invalid Executable");
     }
     const compiled = executable_value(handle);
-    const backend = session_evidence_backend(executable_sessions[handle]);
+    const device = session_evidence_device(executable_sessions[handle]);
     return js.string(ctx, plan.explanation(
         &compiled.executable,
         &compiled.source_instruction_by_step,
-        backend
+        device
     ));
 }
 
@@ -2960,13 +2960,13 @@ fn executable_plan_json(ctx: *c_void, argument_count: c_int,
         return js.type_error(ctx, "invalid Executable");
     }
     const compiled = executable_value(handle);
-    const backend = session_evidence_backend(executable_sessions[handle]);
+    const device = session_evidence_device(executable_sessions[handle]);
     const text = switch kind {
         1 => plan.selected_steps(&compiled.executable);
         2 => plan.selected_physical_nodes(
             &compiled.executable,
             &compiled.source_instruction_by_step,
-            backend
+            device
         );
         3 => plan.selected_physical_values(&compiled.executable);
         4 => plan.selected_physical_liveness(&compiled.executable);
@@ -3151,7 +3151,7 @@ fn run_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     const compiled = executable_value(executable_handle);
     const node_count = compiled.executable.graph.nodes.len();
     const session = executable_sessions[executable_handle];
-    var handles: List<compute.TensorHandle> = list<compute.TensorHandle>();
+    var handles: List<compute.TensorId> = list<compute.TensorId>();
     var index: usize = 0;
     while index < count as usize {
         const item = js.get_property_uint32(ctx, inputs, index as c_uint);
@@ -3163,11 +3163,11 @@ fn run_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
                     "Program execution failed: GuardMismatch"
                 );
             }
-            const resident = resident_input(session, handle) catch (error_code) {
+            const session_tensor = session_input_tensor_id(session, handle) catch (error_code) {
                 const ignored = error_code;
                 return js.type_error(ctx, "inputs must be Tensors");
             };
-            handles.push(resident);
+            handles.push(session_tensor);
         } else {
             return js.type_error(ctx, "inputs must be Tensors");
         }
@@ -3195,14 +3195,14 @@ fn run_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
             const ignored = error_code;
             return js.type_error(ctx, "seed creation failed");
         };
-        const resident_seed = resident_tensor(session, seed) catch (error_code) {
+        const session_seed = create_session_tensor_id(session, seed) catch (error_code) {
             const ignored = error_code;
             return js.type_error(ctx, "seed creation failed");
         };
-        handles.push(resident_seed);
+        handles.push(session_seed);
     }
     const started = now_ns();
-    var outputs: List<compute.TensorHandle> = list<compute.TensorHandle>();
+    var outputs: List<compute.TensorId> = list<compute.TensorId>();
     var empty_tensors: List<Tensor> = list<Tensor>();
     var produced_empty = false;
     if empty_outputs(ctx, &compiled.executable) is empty_values {
@@ -3234,7 +3234,7 @@ fn run_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
                 unit: MetricUnit.count
             }, 1);
             add_metric(Metric {
-                group: "compute.backend",
+                group: "compute.device",
                 name: "elapsed_nanoseconds_total",
                 kind: MetricKind.counter,
                 unit: MetricUnit.nanoseconds
@@ -3270,7 +3270,7 @@ fn run_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
     }, 1);
     if timing_scope != "none" or capture_enabled {
         add_metric(Metric {
-            group: "compute.backend",
+            group: "compute.device",
             name: "elapsed_nanoseconds_total",
             kind: MetricKind.counter,
             unit: MetricUnit.nanoseconds
@@ -3296,8 +3296,8 @@ fn run_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         return result;
     }
     while index < outputs.len() {
-        const resident = outputs[index];
-        const output_spec = session_output_spec(session, &resident)
+        const session_tensor = outputs[index];
+        const output_spec = session_output_spec(session, &session_tensor)
         catch (error_code) {
             const ignored = error_code;
             return js.type_error(ctx, "output publication failed");
@@ -3307,7 +3307,7 @@ fn run_executable(ctx: *c_void, _: js.JsValue, argument_count: c_int,
             create_session_tensor_object(
                 ctx,
                 output_spec,
-                resident,
+                session_tensor,
                 session,
                 session_generation(session),
                 not output_is_view(&compiled.executable, index)
@@ -3405,7 +3405,7 @@ fn export_evidence(ctx: *c_void, _: js.JsValue, argument_count: c_int,
         &compiled.executable,
         &compiled.source_instruction_by_step,
         evidence,
-        session_evidence_backend(session_handle)
+        session_evidence_device(session_handle)
     );
     return js.string(ctx, serialized);
 }

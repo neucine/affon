@@ -10,7 +10,7 @@ This page records a full sweep of Affon's Cyna-native compute path against PyTor
 - Released Cyna 0.5.4.
 - Affon binary SHA-256 `Metal f4ae82b3d17129a66fbeb0ce822c5723c81cea8517510b6be8a3c0f4a9c16660 / CUDA 11a51d4313a44ce7a22410013c90bd0662c79a4bca487ce3464c18257de17fcd`.
 - Resumable sweep with three phases: capability probe, operator peer, Program peer.
-- 10 iterations per sample, 5 samples, 3 rounds. Ratios are Affon elapsed time divided by PyTorch elapsed time, so lower is better. Timing covers a resident operation, a synchronized host materialization, and output allocation and disposal.
+- 10 iterations per sample, 5 samples, 3 rounds. Ratios are Affon elapsed time divided by PyTorch elapsed time, so lower is better. Timing covers a session-owned tensor operation, a synchronized host materialization, and output allocation and disposal.
 
 This historical baseline includes host materialization in its ratios. Current
 parity runs exclude `to_array()` and `tolist()` from the timing ratio and
@@ -145,7 +145,7 @@ CUDA: none.
 
 ## Kernel reuse and the remaining gap
 
-Both backends call the same accelerator kernels as the earlier Zig runtime. Metal reaches the Objective-C/Metal kernels through Compute Core's Metal backend. CUDA compiles the original CUDA kernel sources from `tensor/src/backend/cuda/zig/` and calls them through the flat C adapter in `tensor/src/backend/cuda/compat.c`.
+Both devices call the same accelerator kernels as the earlier Zig runtime. Metal reaches the Objective-C/Metal kernels through Compute Core's Metal provider. CUDA compiles the original CUDA kernel sources from `tensor/src/backend/cuda/zig/` and calls them through the flat C adapter in `tensor/src/backend/cuda/compat.c`.
 
 Reuse fixed the largest CUDA regressions. BF16 prefill matmul execution fell from 45.6 ms to 1.96 ms (23× faster) and the full CUDA geomean fell from 5.06× to 4.24×. Two integration costs still dominate the reported ratios:
 
@@ -154,8 +154,8 @@ Reuse fixed the largest CUDA regressions. BF16 prefill matmul execution fell fro
 
 Two compute gaps remain and are not kernel-reuse failures:
 
-- CUDA axis-0 and batched top-k still run on the CPU. The Cyna lowering produces two separate single-output nodes (`top_k_values` and `top_k_indices`), so the CUDA backend's fused-pair GPU path is never entered. Axis-0 k=1 takes 30.1 ms versus PyTorch's 0.037 ms. The earlier Zig path took 0.030 ms.
-- CUDA BF16 matmul still selects `matmul_small`. Execution is 1.96 ms against 0.027 ms in the earlier Zig report, which used `cuda_matmul_strided`. The shared kernels contain a faster GEMM path; the adapter needs to select it the way the Zig backend did.
+- CUDA axis-0 and batched top-k still run on the CPU. The Cyna lowering produces two separate single-output nodes (`top_k_values` and `top_k_indices`), so the CUDA provider's fused-pair GPU path is never entered. Axis-0 k=1 takes 30.1 ms versus PyTorch's 0.037 ms. The earlier Zig path took 0.030 ms.
+- CUDA BF16 matmul still selects `matmul_small`. Execution is 1.96 ms against 0.027 ms in the earlier Zig report, which used `cuda_matmul_strided`. The shared kernels contain a faster GEMM path; the adapter needs to select it the way the Zig implementation did.
 
 ## Raw evidence
 

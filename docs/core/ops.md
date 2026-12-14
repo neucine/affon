@@ -339,7 +339,7 @@ Affon uses the tanh approximation for GELU, not the erf form.
 | `sin`, `cos` | radians |
 
 Unsigned 32-bit arithmetic wraps at 32 bits. Division by zero and signed
-integer overflow are rejected where the backend checks them.
+integer overflow are rejected where the device checks them.
 
 ## Selection and ranking
 
@@ -591,7 +591,7 @@ console.log(probabilities.to_array()) // [[0.09, 0.24, 0.67]]
 
 - [Compute Programs](./compute.md) for Programs, Sessions, differentiation,
   and execution.
-- [Backend Support](./backend-support.md) for dtype and device coverage.
+- [Device Support](./device-support.md) for dtype and device coverage.
 - [Quantized Inference](./quantized-inference.md) for implementation details
   and benchmarks.
 - [Python to AFFON](../getting-started/python-to-affon.md) for side-by-side

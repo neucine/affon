@@ -22,7 +22,7 @@ or import through differentiation, optimization, execution, and explanation.
 - **Meaning is separate from execution.** Program structure must not depend on
   a particular kernel, fusion choice, memory plan, or device.
 - **Evidence scopes every claim.** A supported operator, passing fixture,
-  imported architecture, backend, and production-ready application are
+  imported architecture, device, and production-ready application are
   different levels of evidence.
 - **Importers expose gaps.** Foreign formats should map into the canonical
   Program model or report an unsupported construct explicitly, not introduce a
@@ -62,7 +62,7 @@ than inferred from model-family conventions.
 ### Explain compilation and execution
 
 Connect stable Program nodes to lowering decisions and runtime evidence without
-making backend plans part of Program meaning. Reports should explain unsupported
+making device plans part of Program meaning. Reports should explain unsupported
 operations and fallbacks with the exact dtype, shape, and target involved.
 
 The former compile-only routing survey covered authored operation Programs,
@@ -85,7 +85,7 @@ lower barrier that reports new fallbacks as the corpus grows.
 
 The bounded performance comparison covers synthetic f32 Llama prefill and
 cached decode in separate release-mode processes. With prepared CPU caching for
-internal layout views, a local probe showed one miss followed by three hits per
+internal tensor layouts, a local probe showed one miss followed by three hits per
 graph. With input reuse and accelerated f32 matrix multiplication on an Apple
 M4 running macOS 26.6.2, the latest CPU kernel source changes brought Cyna
 below the retained former implementation's time for 64-token prefill and near
@@ -104,7 +104,7 @@ Program -> inspect -> transform -> compile -> initialize -> run -> checkpoint
 ```
 
 Each model claim should name its fixtures, processor policy, numeric tolerance,
-backend, and limitations. Architecture count alone is not a milestone.
+device, and limitations. Architecture count alone is not a milestone.
 
 ### Improve training and serving workflows
 
@@ -120,7 +120,7 @@ coherently from source artifact or authored definition to evaluated output:
 
 1. Its inputs, outputs, parameters, state, axes, and processors are explicit.
 2. Forward and derived training Programs retain stable provenance.
-3. Compilation reports why the requested backend can or cannot execute it.
+3. Compilation reports why the requested device can or cannot execute it.
 4. Runtime telemetry links resource use to a concrete invocation.
 5. Saving and reloading preserves the claimed behavior.
 6. An independent reference establishes numeric agreement within stated
@@ -134,7 +134,7 @@ artifact and report exactly which semantics survived the source format.
 - recreating a PyTorch-compatible object or mutation model
 - maintaining a separate eager training architecture
 - treating ONNX or any foreign graph as Affon's internal model
-- claiming universal model, dtype, or backend coverage
+- claiming universal model, dtype, or device coverage
 - embedding application concerns such as HTTP serving or prompt policy in the
   compute core
 

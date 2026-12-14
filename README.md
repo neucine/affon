@@ -25,7 +25,7 @@ checkpoints, model packages, notebooks, and runnable examples.
 Affon is experimental and deliberately transparent. Its working direction is to
 make computational models explainable as semantic programs: not only numeric
 operators, but the roles of values and dimensions, mutable state,
-differentiation, transformations, and the path to backend execution. TypeScript
+differentiation, transformations, and the path to device execution. TypeScript
 is the current host interface rather than the project's central distinction.
 CPU and Metal are the primary validation targets; CUDA has less complete
 testing. Full PyTorch API compatibility and broad model-count coverage are not
@@ -157,14 +157,14 @@ cases.
 - macOS uses Accelerate and includes Metal-backed paths where supported
 - Linux supports CPU execution and NVIDIA CUDA acceleration; CUDA requires a
   working driver plus CUDA 12 NVRTC and cuBLAS runtime libraries
-- select the default backend with `AFFON_DEVICE=cpu`, `metal`, or `cuda`; select
+- select the default device with `AFFON_DEVICE=cpu`, `metal`, or `cuda`; select
   a CUDA ordinal with `AFFON_CUDA_DEVICE=N` before the first CUDA allocation
 
 ## Docs
 
 - Roadmap: [Legible computational Programs](docs/roadmap.md)
 - Getting started: [First Program](docs/getting-started/first-program.md), [Python to AFFON](docs/getting-started/python-to-affon.md)
-- Core numerics: [Compute Concepts](docs/core/compute.md), [Backend Support](docs/core/backend-support.md), [Error Handling](docs/core/errors.md)
+- Core numerics: [Compute Concepts](docs/core/compute.md), [Compute Vocabulary](docs/core/vocabulary.md), [Device Support](docs/core/device-support.md), [Error Handling](docs/core/errors.md)
 - Machine learning: [NN Concepts](docs/ml/nn/index.md), [Metrics Concepts](docs/ml/metrics.md), [Optim Concepts](docs/ml/optim.md), [Checkpoints](docs/ml/checkpoints.md), [Text Datasets](docs/ml/text-datasets.md), [ML Glossary](docs/ml/glossary.md)
 - Runtime: [Install](docs/runtime/install.md), [Configuration](docs/runtime/configuration.md), [Module Loader](docs/runtime/module-loader.md), [Memory Debugging](docs/runtime/memory-debugging.md)
 - Apps: [apps/](apps/), [Decoder LM](apps/decoder-lm/README.md)

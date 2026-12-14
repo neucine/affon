@@ -6,6 +6,17 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Changed
+
+- aligned the public and internal compute vocabulary with Tensor: use `device`
+  for the public execution choice, `provider` for the implementation package,
+  and `PreparedBackend` only for the internal callback contract
+- renamed Session-owned storage wording and one-shot execution APIs; the old
+  `resident` names are removed
+- runtime evidence schema 12 reports `device`, `prepared_execution`, and
+  `tensor_layout`; compiler explanation schema 4 reports `execution_provider` and
+  `executable_plan_provider`
+
 ## [0.5.0] - 2026-12-08
 
 ### Changed

@@ -1,4 +1,4 @@
-# Backend Support
+# Device Support
 
 Affon keeps one public compute contract across CPU, Metal, and CUDA:
 
@@ -6,7 +6,7 @@ Affon keeps one public compute contract across CPU, Metal, and CUDA:
 Program -> Session.compile -> Executable.run -> Tensor
 ```
 
-Choose the target when creating a `Session`:
+Choose the device when creating a `Session`:
 
 ```ts
 import { Session } from 'affon:core'
@@ -37,7 +37,8 @@ The same functions accept formal tensors while a Program is authored and
 evaluated tensors for immediate calculations. Shape, dtype, and axis validation
 is shared across both uses.
 
-CPU is the reference backend and the broadest compatibility target. Metal and
+CPU is the reference device implementation and the broadest compatibility
+target. Metal and
 CUDA accelerate supported combinations of `f32` and `bf16` model computation.
 Storage support for a dtype does not imply that every operation implements that
 dtype on every accelerator.
@@ -67,10 +68,10 @@ CUDA and Metal performance limitations.
 - Values used as indices are `i64` and are bounds-checked.
 - Operations reject tensors owned by different Sessions or devices.
 - Host reads such as `item()` and `to_array()` synchronize accelerator work.
-- Unsupported backend, dtype, or shape combinations fail explicitly; Affon does
+- Unsupported device, dtype, or shape combinations fail explicitly; Affon does
   not silently move a Program to another device.
 
-Treat `not_implemented` or `unsupported_lowering` as a scoped backend gap, not
+Treat `not_implemented` or `unsupported_lowering` as a scoped device gap, not
 as evidence that the operation is absent from the public API. Run the same
 Program in a CPU Session when you need a compatibility baseline.
 
@@ -84,11 +85,11 @@ ordinal. Simultaneous multi-device execution is not a documented contract.
 
 ## Verifying a workload
 
-Backend support is best established for the exact Program, dtype, and shape you
+Device support is best established for the exact Program, dtype, and shape you
 intend to run:
 
 1. Compile and run the Program on CPU as the reference.
-2. Run it on the target accelerator with the same inputs.
+2. Run it on the selected device with the same inputs.
 3. Compare evaluated outputs using tolerances appropriate to the computation.
 4. Exercise the training Program separately if you use `gradient(...)` or
    `optimize(...)`; forward support alone does not establish gradient coverage.

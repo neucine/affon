@@ -32,7 +32,7 @@ describe("Program optimization", () => {
     expect(session.compile(source, { optimizationLevel: "safe", explanationLevel: "detailed" }) === optimized).toBe(true)
     const summaryExplanation = summary.explain() as any
     const detailedExplanation = optimized.explain() as any
-    expect(detailedExplanation.schema_version).toBe(3)
+    expect(detailedExplanation.schema_version).toBe(4)
     expect((bounded.explain() as any).executable.selection.search_limits.complete_evaluations).toBe(4)
     expect((bounded.explain() as any).executable.selection.search_limits.structural_states).toBe(2)
     expect(detailedExplanation.executable.optimizations.length >= summaryExplanation.executable.optimizations.length).toBe(true)
@@ -44,7 +44,7 @@ describe("Program optimization", () => {
     expect(result.to_array()).toEqual([4, 6])
     const metrics = telemetry.metrics()
     expect(metrics.find(metric => metric.scope === "compute.execution" && metric.name === "runs_total")?.value).toBe(beforeRuns + 1)
-    expect((metrics.find(metric => metric.scope === "compute.backend" && metric.name === "elapsed_nanoseconds_total")?.value ?? 0) >= 0).toBe(true)
+    expect((metrics.find(metric => metric.scope === "compute.device" && metric.name === "elapsed_nanoseconds_total")?.value ?? 0) >= 0).toBe(true)
 
     result.dispose()
     left.dispose()

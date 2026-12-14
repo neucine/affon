@@ -12,7 +12,7 @@ cd affon
 affon examples/first-program.ts
 ```
 
-The script uses three local numbers and the CPU backend, so it requires no model
+The script uses three local numbers and the CPU device, so it requires no model
 weights, Python environment, network request, or GPU. It declares the input
 shape and dtype, inspects the authored training Program, compiles it for a
 Session, and trains one parameter with SGD. A successful run prints the input
@@ -25,5 +25,5 @@ the installed runtime supplies `affon:core`, `affon:ops`, and `affon:optim`.
 To inspect the full semantic graph, print
 `JSON.stringify(training.inspect(), null, 2)` in the
 script. The inspection describes the Program; it does not claim runtime timing
-or accelerator placement. See [backend support](../core/backend-support.md)
+or accelerator placement. See [device support](../core/device-support.md)
 for how to check a specific GPU workload.

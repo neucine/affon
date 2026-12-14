@@ -5,7 +5,7 @@ import {
     PhysicalValueOrigin,
     ResidualPolicy,
     StepImplementation,
-    Task
+    ExecutionStep
 } from tensor;
 
 fn number(value: usize): json.Value {
@@ -128,26 +128,26 @@ pub fn operation_name(tag: compute.OpTag): string {
     };
 }
 
-fn physical_implementation(node: &const Task): string {
+fn physical_implementation(node: &const ExecutionStep): string {
     return switch node.action {
         .instruction(selected) => string.from(selected.implementation_id[..]) catch (code) { panic("invalid implementation ID"); };
         .conversion(selected) => string.from(selected.implementation_id[..]) catch (code) { panic("invalid implementation ID"); };
     };
 }
 
-fn backend_implementation(node: &const Task, backend: string): string {
+fn device_implementation(node: &const ExecutionStep, device: string): string {
     const implementation = physical_implementation(node);
-    if backend == "cpu" or physical_is_view(node) {
+    if device == "cpu" or physical_is_view(node) {
         return implementation;
     }
     if implementation.starts_with("cpu_") {
         const suffix = string.from(implementation.bytes()[4..]) catch (code) { panic("invalid implementation ID"); };
-        return $"{backend}_{suffix}";
+        return $"{device}_{suffix}";
     }
-    return $"{backend}_{implementation}";
+    return $"{device}_{implementation}";
 }
 
-fn physical_action(node: &const Task): string {
+fn physical_action(node: &const ExecutionStep): string {
     return switch node.action {
         .instruction(selected) => switch selected.execution_class {
             .view => "view";
@@ -157,7 +157,7 @@ fn physical_action(node: &const Task): string {
     };
 }
 
-fn physical_is_view(node: &const Task): bool {
+fn physical_is_view(node: &const ExecutionStep): bool {
     return switch node.action {
         .instruction(selected) => selected.execution_class ==
             PhysicalExecutionClass.view;
@@ -183,7 +183,7 @@ fn width(dtype: compute.DType): usize {
     };
 }
 
-fn node_output_bytes(node: &const Task,
+fn node_output_bytes(node: &const ExecutionStep,
     executable: &const compute.Executable
 ): usize {
     var total: usize = 0;
@@ -248,7 +248,7 @@ pub fn selected_steps(executable: &const compute.Executable): string {
 }
 
 pub fn selected_physical_nodes(executable: &const compute.Executable,
-    source_instruction_by_step: &const List<usize>, backend: string
+    source_instruction_by_step: &const List<usize>, device: string
 ): string {
     var items: List<json.Value> = list<json.Value>();
     var node_index: usize = 0;
@@ -261,7 +261,7 @@ pub fn selected_physical_nodes(executable: &const compute.Executable,
         var fields: List<json.Member> = list<json.Member>();
         fields.push(member("id", number(node_index)));
         fields.push(member("implementation", string_value(
-            backend_implementation(node, backend)
+            device_implementation(node, device)
         )));
         fields.push(member("physical_action", string_value(
             physical_action(node)
@@ -402,13 +402,13 @@ pub struct RuntimeEvidence {
     pub profiler_markers: bool;
 }
 
-fn physical_implementation_for(node: &const Task): string {
+fn physical_implementation_for(node: &const ExecutionStep): string {
     return physical_implementation(node);
 }
 
 pub fn evidence(executable: &const compute.Executable,
     source_instruction_by_step: &const List<usize>, stats: RuntimeEvidence,
-    backend_name: string
+    device_name: string
 ): string {
     var entries: List<json.Value> = list<json.Value>();
     var cache_bytes: usize = 0;
@@ -426,9 +426,9 @@ pub fn evidence(executable: &const compute.Executable,
         }
         var fields: List<json.Member> = list<json.Member>();
         fields.push(member("step_index", number(node_index)));
-        var graph_kind = "prepared_physical";
+        var graph_kind = "prepared_execution";
         if is_view {
-            graph_kind = "resident_view";
+            graph_kind = "tensor_layout";
         }
         fields.push(member("graph_kind", string_value(graph_kind)));
         fields.push(member("operation", string_value(
@@ -541,13 +541,13 @@ pub fn evidence(executable: &const compute.Executable,
     }
 
     var fields: List<json.Member> = list<json.Member>();
-    fields.push(member("schema_version", number(11)));
+    fields.push(member("schema_version", number(12)));
     fields.push(member("suite", string_value("compute_observability")));
     fields.push(member("program_id", number(0)));
     fields.push(member("program_id_text", string_value("0")));
     fields.push(member("executable_id", number(0)));
     fields.push(member("executable_id_text", string_value("0")));
-    fields.push(member("backend", string_value(backend_name)));
+    fields.push(member("device", string_value(device_name)));
     fields.push(member("timing_scope", string_value(stats.timing_scope)));
     var views_only = executable.graph.nodes.len() != 0;
     for node in executable.graph.nodes[..] {
@@ -555,9 +555,9 @@ pub fn evidence(executable: &const compute.Executable,
             views_only = false;
         }
     }
-    var execution_path = "prepared";
+    var execution_path = "prepared_execution";
     if views_only {
-        execution_path = "resident_view";
+        execution_path = "tensor_layout";
     }
     fields.push(member("execution_path", string_value(execution_path)));
     fields.push(member("prepared_cache_hits", number(stats.cache_hits)));
@@ -720,13 +720,13 @@ pub fn search(executable: &const compute.Executable): string {
 }
 
 pub fn explanation(executable: &const compute.Executable,
-    _source_instruction_by_step: &const List<usize>, backend: string
+    _source_instruction_by_step: &const List<usize>, device: string
 ): string {
     var fields: List<json.Member> = list<json.Member>();
-    fields.push(member("schema_version", number(3)));
+    fields.push(member("schema_version", number(4)));
     fields.push(member("kind", string_value("program")));
-    fields.push(member("execution_backend", string_value("compute_core")));
-    fields.push(member("executable_plan_backend", string_value("compute_core")));
+    fields.push(member("execution_provider", string_value("compute_core")));
+    fields.push(member("executable_plan_provider", string_value("compute_core")));
     fields.push(member("actual_plan_report", string_value(
         "Affon and Compute Core selected this exact Compute Core executable plan"
     )));

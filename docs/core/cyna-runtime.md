@@ -34,8 +34,8 @@ CPU Sessions use a CPU context. `metal` Sessions use a Metal context and
 PreparedBackend. `cuda` and `cuda:N` Sessions use the CUDA PreparedBackend and
 retain one CUDA context until the Session is disposed. TypeScript calls the
 registered native API directly; input tensors are borrowed for each invocation,
-device buffers are released after execution, and compiled Executables remain
-resident so repeated runs do not recompile the Program.
+device buffers are released after execution, and prepared execution state is
+retained so repeated runs do not recompile the Program.
 
 There is no subprocess protocol, exported C ABI between these projects, or Zig
 execution path.

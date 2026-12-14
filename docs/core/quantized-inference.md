@@ -12,9 +12,9 @@ matrix. JavaScript only authors and validates the operation.
 
 Affon owns the public TypeScript API, Program authoring, checkpoint import, and
 the JavaScript-to-native bridge. Its path dependency `../compute` owns tensor
-specifications, semantic schemas, the compiler, runtime buffers, and backend
+specifications, semantic schemas, the compiler, runtime buffers, and device
 kernels. Implementing this as a distinct compute operation preserves packed
-storage through compilation and execution and makes backend selection visible
+storage through compilation and execution and makes device selection visible
 in executable explanations. A composite cast/dequantize/matmul would require a
 large floating intermediate unless the optimizer could prove and fuse the
 whole expression.
@@ -68,7 +68,7 @@ offsets, not integer zero points and not the layer's output bias. Zero points
 must be converted explicitly, using `offset = -scale * zero_point` with an
 intentional metadata dtype/rounding decision.
 
-Validation occurs in both the authoring API and native schema, before backend
+Validation occurs in both the authoring API and native schema, before device
 execution. There must be four rank-two operands; M, N, and K must be positive;
 bits must be 2, 4, or 8; group_size must be a positive integer; K must divide
 into complete words and complete groups. Exact packed and parameter dimensions
@@ -157,14 +157,14 @@ stores. Each SIMD group owns an 8×16 output rectangle. Activations and decoded
 weights are reused across the 32×32 tile. Threadgroup storage is 20 KiB,
 including the result tile; no temporary device buffer or full floating weight
 matrix is allocated. Partial M/N/K tiles are zero-filled and guarded. Inputs
-retain their explicit strides and offsets. The packed weights stay resident.
+retain their explicit strides and offsets. The packed weights stay on the device.
 
 For complete output tiles, the packed 32×32×32 path uses four SIMD groups
 (128 threads), each owning a 16×16 rectangle in four F32 matrices. A word is
 loaded once and decoded into adjacent elements of a row-major weight tile;
 SIMD matrix loads transpose that tile. Padded 32×36 activation and weight arrays
 use 9,216 bytes in total. Registers store directly to the device output.
-Dense resident inputs use an additional cached specialization with checked
+Dense session-owned inputs use an additional cached specialization with checked
 32-bit element indexing; strided/offset inputs retain the generic specialization.
 Both pipelines are prepared before execution; layout checks only select between
 them at invocation time. No input is copied to force contiguity, and no temporary
@@ -230,7 +230,7 @@ audio quality and latency remain adapter/application validation tasks.
 
 ## Benchmark protocol
 
-`test/benchmark/quantized/quantized-matmul.ts` constructs resident synthetic 8-bit weights for
+`test/benchmark/quantized/quantized-matmul.ts` constructs session-owned synthetic 8-bit weights for
 N=2048, K=1024, group_size=64, and M=1 or 8. It compiles once, warms three runs,
 and measures five samples of ten runs on CPU and Metal. Each run includes
 output readback as a completion boundary, output allocation, and JS invocation
@@ -258,7 +258,7 @@ small output grid limit the current Metal kernel, especially at M=1. Full
 samples and source revisions are saved in
 `test/benchmark/results/quantized-matmul-m4-baseline.json`.
 
-Before claiming competitive performance, compare against resident dense F32
+Before claiming competitive performance, compare against session-owned dense F32
 matmul and MLX quantized_matmul at M=1/8/32/128, actual model projection sizes,
 4/8 bits, group sizes 32/64/128, and both activation dtypes. Record device/OS,
 compiler/commits, warmup, sample distributions, synchronization, GPU timing,
@@ -289,7 +289,7 @@ These measurements predate later profiling changes. The benchmark harness below
 is available for readers who want to repeat the comparison.
 
 The repeatable harness is `tools/history/benchmark-quantized-mlx.py`, using
-`test/benchmark/quantized/quantized-metal.ts`. It compares resident synthetic weights with
+`test/benchmark/quantized/quantized-metal.ts`. It compares session-owned synthetic weights with
 identical packing and values, N=2048, K=1024, group_size=64, 4/8 bits,
 F32 inputs, BF16 parameters, and F32 outputs. Affon uses Cyna release mode;
 MLX is 0.32.4 on Python 3.13. Affon and MLX run sequentially. Input generation,
@@ -306,7 +306,7 @@ Two timings avoid confusing output conversion with compute:
   allocation, view, and synchronization overhead; it is not kernel-only time.
 
 Affon also records Metal command-buffer GPU timestamps as a diagnostic.
-Backend timing is enabled during these Affon measurements. There is no matched
+Device timing is enabled during these Affon measurements. There is no matched
 MLX GPU timestamp measurement, so those diagnostics are not used to claim a
 kernel speed ratio. Affon's Date.now() samples resolve approximately 0.033 ms
 per call for full readback and 0.01 ms for scalar completion; MLX uses
@@ -337,6 +337,6 @@ cyna build .
 /tmp/affon-mlx-bench/bin/python tools/history/benchmark-quantized-mlx.py
 ```
 
-The comparison uses synthetic resident weights with the checkpoint's
+The comparison uses synthetic session-owned weights with the checkpoint's
 representative dimensions. Checkpoint parity is a separate read-only check;
 this is not a full Qwen3-TTS latency or audio-quality evaluation.
