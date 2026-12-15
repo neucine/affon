@@ -36,7 +36,7 @@ fn run_file(runtime: &const Runtime, path: string, test_file: bool): i32 {
     return 1;
 }
 
-fn run_tests(runtime: &const Runtime, arguments: List<string>): i32 {
+fn run_tests(runtime: &const Runtime, arguments: []const string): i32 {
     var grep = "";
     var paths: List<string> = list<string>();
     var index: usize = 2;

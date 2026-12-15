@@ -1,7 +1,7 @@
 import { Runtime } from hao.runtime;
 import { read_file_limited, script_read_error } from hao.fs;
 import { exists } from std.fs;
-import { Env } from std.process;
+import { getenv } from std.process;
 import { write_stderr } from hao.stderr;
 import { join } from std.path;
 import .js.checkpoint.native as checkpoint_native;
@@ -12,8 +12,7 @@ pub fn cleanup(): void {
 }
 
 fn read_env(key: string): ?string {
-    var env = Env.load() catch (problem) { return none; };
-    return env[key];
+    return getenv(key);
 }
 
 pub const version = "0.5.0";

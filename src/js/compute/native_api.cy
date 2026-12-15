@@ -12,7 +12,7 @@ import {
     error_name
 } from tensor;
 import .platform as platform_provider;
-import { Env } from std.process;
+import { getenv } from std.process;
 import { Metric, MetricKind, MetricUnit } from std.telemetry;
 import { monotonic_ns } from std.time;
 import hao.js;
@@ -299,8 +299,7 @@ fn session_generation(handle: usize): u32 {
 }
 
 fn read_env(key: string): ?string {
-    var env = Env.load() catch (problem) { return none; };
-    return env[key];
+    return getenv(key);
 }
 
 fn session_device(handle: usize): string {
