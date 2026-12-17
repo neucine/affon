@@ -764,12 +764,11 @@ pub fn compile_program(options: &const ProgramInput,
                 targets.push(mapped_id(mapped.view(), source)!);
             }
         }
-        var derivative = differentiate(
+        program = differentiate(
             &program,
             mapped_id(mapped.view(), loss_id)!,
             targets[..]
         )!;
-        program = derivative.into_program();
         needs_seed = true;
     }
     while source_instruction_by_step.len() < program.instructions.len() {
