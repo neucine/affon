@@ -9,6 +9,8 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 ### Changed
 
 - upgraded the Affon Cyna host and its pinned Hao and Tensor dependencies to
+  Cyna 0.9.4
+- upgraded the Affon Cyna host and its pinned Hao and Tensor dependencies to
   Cyna 0.9.3
 - upgraded the Affon Cyna host and its pinned Hao and Tensor dependencies to
   Cyna 0.9.2, and updated environment reads for the current `std.process` API
